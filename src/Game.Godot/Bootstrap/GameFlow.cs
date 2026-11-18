@@ -69,6 +69,11 @@ public static class GameFlow
 			throw new InvalidOperationException("Godot scene tree is not available.");
 		}
 
+		EnterMainMenu(tree);
+	}
+
+	internal static void EnterMainMenu(SceneTree tree)
+	{
 		var error = tree.ChangeSceneToFile(MainMenuScenePath);
 		if (error != Error.Ok)
 		{

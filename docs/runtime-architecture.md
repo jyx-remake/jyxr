@@ -86,7 +86,9 @@
 
 Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mod_launcher_panel.tscn`。`res://` 只覆盖宿主目录，类库、测试和 MOD 数据位于其外。项目数据根由 `ProjectDataRootResolver` 统一确定：编辑器为仓库根（宿主目录的 `../..`），PC 导出为可执行文件目录，Android 为 `/storage/emulated/0/JYXR`。
 
-Android 启动器在扫描 MOD 前检查“所有文件访问权限”；未授权时通过 Godot 权限接口直接打开系统授权页面。返回游戏并恢复焦点后重新检查，授权成功才扫描 MOD；未授权时保留“前往授权”入口，不自动反复跳转。此流程不包含 Android 10 及以下的传统存储权限请求。
+[AndroidStorageAccess](../src/Game.Godot/Bootstrap/AndroidStorageAccess.cs) 根据系统 API 版本请求并检查共享目录的访问权限。Android 7–10 使用存储读写权限，Android 11 及以上使用“允许管理所有文件”。启动器从授权回调或恢复焦点时重新检查，授权后扫描 MOD 并启用 ZIP 导入。授权未完成时，玩家可以点击“前往授权”重试。
+
+[ModLauncherRuntime](../src/Game.Godot/Bootstrap/ModLauncherRuntime.cs) 调用应用层的 MOD 扫描、ZIP 导入与启动器设置存取。Android 文件选择器返回的 `content://` 由 Godot 读取，复制到临时文件后交给 `ModArchiveImporter`。启动选中的组合时，宿主完成运行时初始化、保存组合并切换到主菜单。启动器面板负责连接场景信号并显示权限、加载和错误状态。
 
 [GameRuntimeBootstrap](../src/Game.Godot/Bootstrap/GameRuntimeBootstrap.cs) 接收 ModLoadout：
 
