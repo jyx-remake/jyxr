@@ -12,6 +12,7 @@ public sealed class ModArchiveImporterTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("demo/")]
+    [InlineData("release/mods/demo/")]
     public void ImportsRootOrFolderArchiveAndDiscoversMod(string prefix)
     {
         using var zip = CreateZip((prefix + "mod.json", Manifest), (prefix + "patches/test.json", "[]"));
@@ -22,13 +23,17 @@ public sealed class ModArchiveImporterTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(_root.LauncherDirectoryPath));
     }
 
-    [Fact]
-    public void ImportsMultipleModsUsingManifestIds()
+    [Theory]
+    [InlineData("")]
+    [InlineData("mods/")]
+    public void ImportsMultipleModsUsingManifestIds(string prefix)
     {
-        using var zip = CreateZip(("folder-a/mod.json", Manifest),
-            ("folder-b/mod.json", Manifest.Replace("\"demo\"", "\"second\"")));
+        using var zip = CreateZip((prefix + ".nomedia", ""), (prefix + "folder-a/mod.json", Manifest),
+            (prefix + "folder-a/assets/mod.json", "{}"),
+            (prefix + "folder-b/mod.json", Manifest.Replace("\"demo\"", "\"second\"")));
         Assert.Equal(["demo", "second"], new ModArchiveImporter(_root).Import(zip));
         Assert.Equal(2, new ModRegistry(_root).DiscoverMods().Count);
+        Assert.True(File.Exists(Path.Combine(_root.ModsDirectoryPath, "demo", "assets", "mod.json")));
     }
 
     [Fact]
@@ -105,6 +110,19 @@ public sealed class ModArchiveImporterTests : IDisposable
         using var zip = CreateZip(("demo/mod.json", Manifest), ("broken/mod.json", "{}"));
         Assert.Throws<InvalidOperationException>(() => new ModArchiveImporter(_root).Import(zip));
         Assert.False(Directory.Exists(Path.Combine(_root.ModsDirectoryPath, "demo")));
+    }
+
+    [Fact]
+    public void MissingManifestInNestedBundlePreventsAllReplacements()
+    {
+        var installed = Path.Combine(_root.ModsDirectoryPath, "demo");
+        Directory.CreateDirectory(installed);
+        File.WriteAllText(Path.Combine(installed, "keep.txt"), "old");
+        using var zip = CreateZip(("mods/demo/mod.json", Manifest), ("mods/incomplete/data/test.json", "{}"));
+
+        Assert.Throws<InvalidDataException>(() => new ModArchiveImporter(_root).Import(zip));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(installed, "keep.txt")));
+        Assert.Empty(Directory.GetFileSystemEntries(_root.LauncherDirectoryPath));
     }
 
     [Fact]
