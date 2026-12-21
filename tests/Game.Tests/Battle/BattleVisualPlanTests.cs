@@ -83,9 +83,9 @@ public sealed class BattleVisualPlanTests
     public void HitMotion_UsesOnlyPositiveDamageByCasterAndFallsBackForCriticalHits()
     {
         var plan = Plan(Style);
-        Assert.Equal(Style.Hit, plan.HitFor(Damage()));
-        Assert.Equal(Style.CriticalHit, plan.HitFor(Damage(true)));
-        Assert.Equal(Style.Hit, Plan(Style with { CriticalHit = null }).HitFor(Damage(true)));
+        Assert.Equal(new HitMotion(6, 0.4f, 0.16), plan.HitFor(Damage()));
+        Assert.Equal(new HitMotion(14, 0.9f, 0.24), plan.HitFor(Damage(true)));
+        Assert.Equal(plan.Hit, Plan(Style with { CriticalHit = null }).HitFor(Damage(true)));
         Assert.Null(plan.HitFor(Damage(target: "hero")));
         Assert.Null(plan.HitFor(Damage(source: "b")));
         Assert.Null(plan.HitFor(Damage(amount: 0)));
@@ -97,8 +97,39 @@ public sealed class BattleVisualPlanTests
     public void AttackMotion_ScalesWithDistanceAndSkipsSelf()
     {
         Assert.Null(Plan(Style, Origin).Attack);
-        Assert.Equal(Style.Attack, Plan(Style).Attack);
+        Assert.Equal(new AttackMotion(6, 18), Plan(Style).Attack);
         Assert.Equal(new AttackMotion(3, 9), Plan(Style, Other).Attack);
+    }
+
+    [Fact]
+    public void PartialFields_InheritIndependentlyAndKeepExplicitZeroes()
+    {
+        var empty = new BattlePresentationDefinition(new(), new(), new());
+        Assert.Equal(Style, Style.Overlay(empty));
+        Assert.Null(Plan(empty).Attack);
+        Assert.Null(Plan(empty).HitFor(Damage(true)));
+
+        var overrides = new BattlePresentationDefinition(
+            Hit: new(Recoil: 0), CriticalHit: new(Flash: 0), Attack: new(Lunge: 0));
+        var plan = Plan(Style.Overlay(overrides));
+        Assert.Equal(new AttackMotion(6, 0), plan.Attack);
+        Assert.Equal(new HitMotion(0, 0.4f, 0.16), plan.HitFor(Damage()));
+        Assert.Equal(new HitMotion(14, 0, 0.24), plan.HitFor(Damage(true)));
+        Assert.Equal([Aim, Other], plan.Impacts);
+
+        var disabled = Plan(Style.Overlay(new(new(0, 0), new(0, 0), new(0, 0))));
+        Assert.Null(disabled.Attack);
+        Assert.Null(disabled.HitFor(Damage()));
+        Assert.Null(disabled.HitFor(Damage(true)));
+    }
+
+    [Fact]
+    public void CriticalDefaults_UseNormalFieldsOnlyAfterAllLayersMerge()
+    {
+        var defaults = new BattlePresentationDefinition(Hit: new(7, 0.45f, 0.18), CriticalHit: new(16));
+        var plan = Plan(defaults.Overlay(new(Hit: new(3, 0.5f), CriticalHit: new(Seconds: 0.3))));
+        Assert.Equal(new HitMotion(3, 0.5f, 0.18), plan.HitFor(Damage()));
+        Assert.Equal(new HitMotion(16, 0.5f, 0.3), plan.HitFor(Damage(true)));
     }
 
     [Fact]
@@ -106,7 +137,7 @@ public sealed class BattleVisualPlanTests
     {
         var owner = TestContentFactory.CreateCharacterInstance("hero", TestContentFactory.CreateCharacterDefinition("hero"));
         var skill = TestContentFactory.CreateExternalSkill("s",
-            levelOverrides: [new ExternalSkillLevelDefinition(2) { BattlePresentation = new(Attack: new(2, 12)) }],
+            levelOverrides: [new ExternalSkillLevelDefinition(2) { BattlePresentation = new(Attack: new(Lunge: 12)) }],
             formSkills: [new FormSkillDefinition("s.f", "form", "", null, 1, 0, SkillCostDefinition.None,
                 null, 0, "", "", []) { BattlePresentation = new(Hit: new(Flash: 0.5f)) }])
             with { BattlePresentation = new(new(3), Attack: new(1, 6), ImpactMode: BattleImpactMode.Center) };
@@ -114,15 +145,15 @@ public sealed class BattleVisualPlanTests
         var instance = new ExternalSkillInstance(skill, owner, true) { Level = 2 };
         var form = instance.GetFormSkills().Single();
         var legend = new LegendSkillInstance(new LegendSkillDefinition("l", "l", "s.f", 1, [], [])
-            { BattlePresentation = new(ImpactMode: BattleImpactMode.Caster) }, form);
+            { BattlePresentation = new(CriticalHit: new(Recoil: 22), ImpactMode: BattleImpactMode.Caster) }, form);
         var action = Action with { SkillCast = BattleSkillCastInfo.Create(form, legend) };
         instance.Level = 3;
-        Assert.Equal(new AttackMotion(1, 6), instance.BattlePresentation.Attack);
+        Assert.Equal(new AttackMotionDefinition(1, 6), instance.BattlePresentation.Attack);
         Assert.Equal(BattleImpactMode.Center, form.BattlePresentation.ImpactMode);
         var plan = BattleVisualPlan.Create("hero", Origin, Aim, action, Positions, Style, true);
-        Assert.Equal(new AttackMotion(2, 12), plan.Attack);
-        Assert.Equal(new HitMotion(Flash: 0.5f), plan.HitFor(Damage()));
-        Assert.Equal(Style.CriticalHit, plan.HitFor(Damage(true)));
+        Assert.Equal(new AttackMotion(1, 12), plan.Attack);
+        Assert.Equal(new HitMotion(3, 0.5f, 0.16), plan.HitFor(Damage()));
+        Assert.Equal(new HitMotion(22, 0.9f, 0.24), plan.HitFor(Damage(true)));
         Assert.Equal([Origin], plan.Impacts);
         var disabled = BattleVisualPlan.Create("hero", Origin, Aim, action, Positions, Style, false);
         Assert.Same(Action.ImpactedPositions, disabled.Impacts);

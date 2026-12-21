@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://bhwyiutc87gtc" path="res://UI/Battle/Widgets/BattleUnitView.cs" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_status_particles.tscn" id="2_particles"]
 [ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_status_ring.tscn" id="2_ring"]
+[ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_status_shield.tscn" id="2_shield"]
 [ext_resource type="AnimationLibrary" uid="uid://bbw02vxa8nxa6" path="res://assets/animation/combatant/zyjk.tres" id="3_p1k0d"]
 [ext_resource type="Texture2D" path="res://assets/art/atlas_texture/zyjk/zyjk-stand009.tres" id="4_0y46n"]
 [ext_resource type="Texture2D" uid="uid://cs45878e3n7p6" path="res://assets/art/ui/battle/yinyingxiao.png" id="4_shadow"]
@@ -156,6 +157,7 @@ AfterimageMaterial = SubResource("Material_afterimage")
 BodyShader = SubResource("Shader_body")
 StatusParticlesScene = ExtResource("2_particles")
 StatusRingScene = ExtResource("2_ring")
+StatusShieldScene = ExtResource("2_shield")
 
 [node name="TooltipHitArea" type="Control" parent="." unique_id=1419564428]
 unique_name_in_owner = true
@@ -173,6 +175,7 @@ scale = Vector2(0.35, 0.35)
 texture = ExtResource("4_shadow")
 
 [node name="Overlay" type="Control" parent="." unique_id=1644808179]
+z_index = 1
 layout_mode = 3
 anchors_preset = 0
 offset_left = -61.0

@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Core.Battle;
 using Game.Core.Definitions;
 using Game.Presentation.Battle;
@@ -21,7 +22,9 @@ public partial class BattleUnitView : Node2D
 	[Export] public Shader BodyShader { get; set; } = null!;
 	[Export] public PackedScene StatusParticlesScene { get; set; } = null!;
 	[Export] public PackedScene StatusRingScene { get; set; } = null!;
+	[Export] public PackedScene StatusShieldScene { get; set; } = null!;
 	private BattleStatusEffects? _status;
+	private Node2D? _triggerLayer;
 	private BattleAppearance? _appearance;
 	private ShaderMaterial? _bodyMaterial;
 	private Material? _originalMaterial;
@@ -102,10 +105,37 @@ public partial class BattleUnitView : Node2D
 		Modulate = Colors.White;
 	}
 
+	public void PlayTriggerAnimation(PackedScene scene, AnimationLibrary library, float size, float speed)
+	{
+		if (!library.HasAnimation("default") || library.GetAnimation("default").LoopMode != Animation.LoopModeEnum.None)
+		{
+			Game.Logger.Warning($"Trigger animation '{library.ResourcePath}' requires a non-looping default clip.");
+			return;
+		}
+		if (_triggerLayer is null)
+		{
+			_triggerLayer = new Node2D { Name = "TriggerAnimations" };
+			AddChild(_triggerLayer);
+		}
+		var effect = scene.Instantiate<BattleSkillView>();
+		effect.Scale = Vector2.One * size;
+		_triggerLayer.AddChild(effect);
+		effect.PlayOnce(library, speed);
+	}
+
+	private void ClearTriggerAnimations()
+	{
+		if (_triggerLayer is null) return;
+		_triggerLayer.Hide();
+		_triggerLayer.QueueFree();
+		_triggerLayer = null;
+	}
+
 	private void ApplyAppearance(BattleAppearance? appearance, bool enabled)
 	{
 		if (!enabled)
 		{
+			ClearTriggerAnimations();
 			_status?.Clear();
 			_status = null;
 		}
@@ -339,6 +369,7 @@ public partial class BattleUnitView : Node2D
 	public override void _ExitTree()
 	{
 		StopMotion();
+		ClearTriggerAnimations();
 		_appearance = null;
 		_status?.Clear();
 		_status = null;

@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Shader_shield"]
+code = "shader_type canvas_item;
+uniform vec4 tint : source_color = vec4(1.0, 0.75, 0.2, 0.35);
+uniform float progress = 0.0;
+
+void fragment() {
+    vec2 p = UV * 2.0 - 1.0;
+    float phase = progress * TAU;
+    float breath = 0.5 - 0.5 * cos(phase);
+    float r = length(p) / (0.87 + 0.025 * breath);
+    float edge = abs(r - 1.0);
+    float inside = 1.0 - smoothstep(0.99, 1.01, r);
+    float rim = 1.0 - smoothstep(0.004, 0.024, edge);
+    float halo = exp(-18.0 * edge);
+    float shell = inside * (0.075 + 0.66 * pow(min(r, 1.0), 5.0));
+
+    // Two glints move along the rim, leaving the silhouette readable.
+    vec2 sweep = vec2(cos(phase), sin(phase));
+    float glint = pow(min(abs(dot(p, sweep)), 1.0), 12.0);
+    float sky = smoothstep(0.15, 0.95, dot(p, vec2(-0.56, -0.83)));
+    vec2 reflection = vec2(dot(p, vec2(0.8, -0.6)), dot(p, vec2(-0.6, -0.8)));
+    float arc = reflection.y + 0.68 * reflection.x * reflection.x;
+    float sheen = exp(-38.0 * abs(arc - 0.68 - 0.035 * breath))
+        * (1.0 - smoothstep(0.05, 0.5, abs(reflection.x)));
+    float shine = (0.24 + 0.52 * sky + glint) * (rim + 0.5 * halo) + sheen;
+    float alpha = shell + halo * (0.65 + glint) + rim + sky * inside * 0.35 + sheen * 1.25;
+    COLOR = vec4(mix(tint.rgb, vec3(1.0), min(shine, 0.95)),
+        min(1.0, tint.a * alpha * (0.72 + 0.28 * breath)) * (1.0 - smoothstep(1.05, 1.115, r)));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_shield"]
+resource_local_to_scene = true
+shader = SubResource("Shader_shield")
+
+[sub_resource type="Gradient" id="Gradient_quad"]
+
+[sub_resource type="GradientTexture2D" id="Texture_shield"]
+gradient = SubResource("Gradient_quad")
+width = 166
+height = 208
+
+[node name="StatusShield" type="Sprite2D"]
+z_index = -1
+material = SubResource("Material_shield")
+texture = SubResource("Texture_shield")

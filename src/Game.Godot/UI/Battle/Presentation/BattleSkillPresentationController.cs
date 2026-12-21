@@ -12,7 +12,7 @@ using GameRoot = Game.Godot.Game;
 namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleSkillPresentationController(
-    BattleScreen owner,
+    Node owner,
     BattleBoardView board,
     Control overlayRoot,
     PackedScene legendOverlayScene,
@@ -38,7 +38,7 @@ internal sealed class BattleSkillPresentationController(
                     presentation.SkillCast.ResolvedSkillId, StringComparison.Ordinal):
                 presentation.EnqueueSkillName(() => eventPresenter().PresentImmediate(fact));
                 return true;
-            case BattleCue { Kind: BattleCueKind.SpeechRequested } cue:
+            case BattleCue { Kind: BattleCueKind.SpeechRequested or BattleCueKind.AnimationRequested } cue:
                 presentation.EnqueueImpact(() => eventPresenter().PresentImmediate(cue));
                 return true;
             case BattleFact { Kind: BattleFactKind.Damaged or BattleFactKind.BuffApplied or

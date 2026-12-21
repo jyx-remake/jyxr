@@ -7,6 +7,7 @@ using Game.Core.Battle;
 using Game.Core.Definitions;
 using Game.Core.Definitions.Skills;
 using Game.Core.Model;
+using Game.Core.Model.Skills;
 using Game.Core.Serialization;
 using Game.Presentation.Battle;
 
@@ -768,6 +769,10 @@ public sealed class ModSystemTests
     [InlineData("""[{"type":"脚底光环","color":"绿","size":1.2}]""", "size")]
     [InlineData("""[{"type":"脚底光环","color":"绿","opacity":0}]""", "opacity")]
     [InlineData("""[{"type":"脚底光环","color":"绿","seconds":0}]""", "seconds")]
+    [InlineData("""[{"type":"光盾","color":"未知"}]""", "color")]
+    [InlineData("""[{"type":"光盾","color":"金","size":1.4}]""", "size")]
+    [InlineData("""[{"type":"光盾","color":"金","opacity":0}]""", "opacity")]
+    [InlineData("""[{"type":"光盾","color":"金","seconds":0.1}]""", "seconds")]
     [InlineData("""[{"type":"头顶标记","icon":""}]""", "icon")]
     [InlineData("""[{"type":"触发动画","color":"未知"}]""", "color")]
     [InlineData("""[{"type":"触发动画","color":"绿","seconds":0}]""", "seconds")]
@@ -885,6 +890,22 @@ public sealed class ModSystemTests
         Assert.Contains("missing", error.Message);
     }
 
+    [Theory]
+    [InlineData("../bell", 1, 1)]
+    [InlineData("bell", 0, 1)]
+    [InlineData("bell", 1, 5)]
+    public void BattlePresentation_RejectsInvalidTriggerAnimation(string id, int size, int speed)
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, $$$"""
+            {"format":2,"operations":[{"op":"append","target":{"kind":"talent","id":"battle_focus"},
+            "path":["affixes"],"values":[{"type":"hook","timing":"BeforeDamageCalculation",
+            "triggerAnimation":{"animation":"{{{id}}}","size":{{{size}}},"speed":{{{speed}}} }}]}]}
+            """);
+        var error = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
+        Assert.Contains("triggerAnimation", error.Message);
+    }
+
     [Fact]
     public void BattlePresentation_AfterimageLoadsNamesAndDefaultsWithoutReplacingOtherAffixes()
     {
@@ -941,9 +962,9 @@ public sealed class ModSystemTests
             ]}
             """);
         var loaded = LoadWithAddon(addon);
-        Assert.Equal(new HitMotion(6), loaded.Config.BattlePresentation!.Hit);
-        Assert.Equal(new HitMotion(Seconds: 0.24), loaded.Config.BattlePresentation.CriticalHit);
-        Assert.Equal(new BattlePresentationDefinition(Attack: new(0, 18), ImpactMode: BattleImpactMode.Targets),
+        Assert.Equal(new HitMotionDefinition(6), loaded.Config.BattlePresentation!.Hit);
+        Assert.Equal(new HitMotionDefinition(Seconds: 0.24), loaded.Config.BattlePresentation.CriticalHit);
+        Assert.Equal(new BattlePresentationDefinition(Attack: new(Lunge: 18), ImpactMode: BattleImpactMode.Targets),
             loaded.Repository.GetExternalSkill("basic_attack").BattlePresentation);
     }
 
@@ -962,6 +983,38 @@ public sealed class ModSystemTests
             """.Replace("GROUP", group).Replace("FIELD", field).Replace("NUMBER", number.ToString()));
         var exception = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
         Assert.Contains($"basic_attack.battlePresentation.{group}.{field}", exception.Message);
+    }
+
+    [Fact]
+    public void BattlePresentation_NullTemplateLetsAnAddonOverrideOnlyLunge()
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+            {"format":2,"operations":[
+              {"op":"merge","target":{"kind":"gameConfig"},
+               "value":{"battlePresentation":{"attack":{"windup":5,"lunge":16},
+                 "hit":{"recoil":7,"flash":0.45,"seconds":0.18},
+                 "criticalHit":{"recoil":16,"flash":0.9,"seconds":0.24},"impactMode":"center"}}},
+              {"op":"merge","target":{"kind":"externalSkill","id":"basic_attack"},
+               "value":{"battlePresentation":{"attack":{"windup":null,"lunge":null},
+                 "hit":{"recoil":null,"flash":null,"seconds":null},
+                 "criticalHit":{"recoil":null,"flash":null,"seconds":null},"impactMode":null}}},
+              {"op":"merge","target":{"kind":"externalSkill","id":"basic_attack"},
+               "value":{"battlePresentation":{"attack":{"lunge":28}}}}
+            ]}
+            """);
+        var loaded = LoadWithAddon(addon);
+        var owner = TestContentFactory.CreateCharacterInstance("hero", TestContentFactory.CreateCharacterDefinition("hero"));
+        var skill = new ExternalSkillInstance(
+            loaded.Repository.GetExternalSkill("basic_attack"), owner, true);
+        var action = new BattleActionResult([], [], BattleSkillCastInfo.Create(skill, skill));
+        var target = new GridPosition(1, 0);
+        var plan = BattleVisualPlan.Create("hero", new(0, 0), target, action,
+            new Dictionary<string, GridPosition>(), loaded.Config.BattlePresentation, true);
+        Assert.Equal(new AttackMotion(5, 28), plan.Attack);
+        Assert.Equal(new HitMotion(7, 0.45f, 0.18), plan.Hit);
+        Assert.Equal(new HitMotion(16, 0.9f, 0.24), plan.CriticalHit);
+        Assert.Equal([target], plan.Impacts);
     }
 
     [Fact]

@@ -12,6 +12,7 @@ internal sealed class BattleStatusEffects(BattleUnitView unit, Node2D animationS
 	private readonly float _nameLeft = nameLabel.OffsetLeft;
 	private CpuParticles2D? _particles;
 	private Sprite2D? _aura;
+	private Sprite2D? _shield;
 	private Sprite2D? _marker;
 	private Node2D? _custom;
 	private Sprite2D? _pulse;
@@ -23,6 +24,7 @@ internal sealed class BattleStatusEffects(BattleUnitView unit, Node2D animationS
 	{
 		if (previous?.Particles != current?.Particles) SetParticles(current?.Particles);
 		if (previous?.Aura != current?.Aura) SetAura(current?.Aura);
+		if (previous?.Shield != current?.Shield) SetShield(current?.Shield);
 		if (previous?.Marker != current?.Marker) SetMarker(current?.Marker);
 		if (previous?.Scene != current?.Scene) SetScene(current?.Scene);
 
@@ -59,6 +61,7 @@ internal sealed class BattleStatusEffects(BattleUnitView unit, Node2D animationS
 		_periodic = null;
 		StopPulse();
 		Remove(ref _aura);
+		Remove(ref _shield);
 		SetMarker(null);
 		Remove(ref _custom);
 		Remove(ref _particles);
@@ -87,6 +90,21 @@ internal sealed class BattleStatusEffects(BattleUnitView unit, Node2D animationS
 		material.SetShaderParameter("progress", 0f);
 		unit.AddChild(ring);
 		return ring;
+	}
+
+	private void SetShield(BattleShield? shield)
+	{
+		Remove(ref _shield);
+		if (shield is null) return;
+		_shield = unit.StatusShieldScene.Instantiate<Sprite2D>();
+		_shield.Position = new Vector2(0, -87 * shield.Size);
+		_shield.Scale = Vector2.One * shield.Size;
+		var material = (ShaderMaterial)_shield.Material;
+		material.SetShaderParameter("tint", new Color(ResolveColor(shield.Color), shield.Opacity));
+		material.SetShaderParameter("progress", 0f);
+		unit.AddChild(_shield);
+		_shield.CreateTween().SetLoops().TweenProperty(material, "shader_parameter/progress", 1f, shield.Seconds)
+			.From(0f);
 	}
 
 	private void SetAura(BattleAura? aura)

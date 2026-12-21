@@ -197,6 +197,16 @@ public sealed class BattleHookContext :
             Timing).Count;
     }
 
+    // A context covers one timing for one unit. Separate hits get their own context.
+    private HashSet<string>? _requestedAnimations;
+
+    internal void RequestAnimation(BattleTriggerAnimation animation)
+    {
+        if (IsPreview || !(_requestedAnimations ??= new(StringComparer.Ordinal)).Add(animation.Animation))
+            return;
+        State.AddMessage(new BattleCue(BattleCueKind.AnimationRequested, Unit.Id, Timing, animation: animation));
+    }
+
     public void RequestSpeech(BattleUnit speaker, string text)
     {
         ArgumentNullException.ThrowIfNull(speaker);

@@ -126,6 +126,8 @@ public sealed record HookAffix : AffixDefinition
 
     public BattleSpeechDefinition? Speech { get; init; }
 
+    public BattleTriggerAnimation? TriggerAnimation { get; init; }
+
     public override void Resolve(IContentRepository contentRepository)
     {
         foreach (var effect in Effects)

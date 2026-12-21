@@ -54,7 +54,7 @@
     },
     {
       "op": "merge", "target": {"kind": "specialSkill", "id": "打鸡血"},
-      "value": {"battlePresentation": {"attack": {}, "impactMode": "caster"}}
+      "value": {"battlePresentation": {"attack": {"windup": 0, "lunge": 0}, "impactMode": "caster"}}
     }
   ]
 }

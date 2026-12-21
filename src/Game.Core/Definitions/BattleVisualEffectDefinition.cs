@@ -10,6 +10,7 @@ public sealed record BattleVisualEffectDefinition(string Id, IReadOnlyList<Battl
 [JsonDerivedType(typeof(BattleGlow), "呼吸发光")]
 [JsonDerivedType(typeof(BattleParticles), "粒子")]
 [JsonDerivedType(typeof(BattleAura), "脚底光环")]
+[JsonDerivedType(typeof(BattleShield), "光盾")]
 [JsonDerivedType(typeof(BattleMarker), "头顶标记")]
 [JsonDerivedType(typeof(BattleVisualTrigger), "触发动画")]
 [JsonDerivedType(typeof(BattleEffectScene), "自定义场景")]
@@ -29,6 +30,9 @@ public sealed record BattleParticles(
     float Speed = 1) : BattleVisualLayer;
 
 public sealed record BattleAura(string Color, float Size = 1, float Opacity = 0.8f, double Seconds = 4)
+    : BattleVisualLayer;
+
+public sealed record BattleShield(string Color, float Size = 1, float Opacity = 0.35f, double Seconds = 2)
     : BattleVisualLayer;
 
 public sealed record BattleMarker(string Icon) : BattleVisualLayer;

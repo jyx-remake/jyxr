@@ -21,7 +21,7 @@
 
 - `BattleHookRunner`：收集角色与 Buff Hook，保持稳定顺序并记录 Trace；
 - `BattleHookEvaluator`：条件求值；
-- `BattleHookPreviewPolicy`：拒绝随机、表现和有副作用的预览组合；
+- `BattleHookPreviewPolicy`：拒绝随机、台词、飘字和有副作用的预览组合。可选的 `triggerAnimation` 在预览时跳过，不产出消息；
 - `BattleEffectTimingPolicy`：校验 Effect 是否允许出现在当前 timing；
 - `BattleEffectExecutor`：执行通过校验的 Effect。
 
@@ -65,7 +65,7 @@ Effect、深度与规则来源。最大深度为 64；超过限制直接失败�
 Effect 和 Hook 只产出战斗消息，不直接依赖 Godot：
 
 - Fact 表示已经发生的规则事实；
-- Cue 请求宿主播放飘字、语音等表现；
+- Cue 请求宿主播放飘字、语音和[一次性动画](battle-presentation.md#b05-光盾与-b10-触发动画)；
 - Trace 提供 Hook 和 Effect 链诊断。
 
 三类消息在同一命令批次中保持相对顺序，具体播放方式由宿主决定。

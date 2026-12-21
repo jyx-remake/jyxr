@@ -38,6 +38,8 @@ public sealed class BattleHookExecutor
                 .ExecuteHook(context, effect);
         }
 
+        if (hook.TriggerAnimation is { } animation)
+            context.RequestAnimation(animation);
         TryRequestFloatText(context, hook.FloatText);
         TryRequestSpeech(context, hook.Speech);
     }

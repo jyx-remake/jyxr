@@ -8,7 +8,7 @@ namespace Game.Presentation.Battle;
 public sealed record BattleAppearance(
     BattleTint? Tint, BattleOpacity? Transparency, BattleGlow? Glow, BattleParticles? Particles = null,
     BattleAura? Aura = null, BattleMarker? Marker = null, BattleEffectScene? Scene = null,
-    IReadOnlyList<BattleTriggerSource>? Triggers = null)
+    IReadOnlyList<BattleTriggerSource>? Triggers = null, BattleShield? Shield = null)
 {
     public BattleTriggerSource? Periodic => Triggers?.FirstOrDefault(source => source.Trigger.Interval.HasValue);
 
@@ -45,6 +45,7 @@ public sealed record BattleAppearance(
         BattleGlow? glow = null;
         BattleParticles? particles = null;
         BattleAura? aura = null;
+        BattleShield? shield = null;
         BattleMarker? marker = null;
         BattleEffectScene? scene = null;
         List<BattleTriggerSource>? triggers = null;
@@ -61,6 +62,7 @@ public sealed record BattleAppearance(
                     case BattleGlow light: glow ??= light; break;
                     case BattleParticles emission: particles ??= emission; break;
                     case BattleAura ring: aura ??= ring; break;
+                    case BattleShield shell: shield ??= shell; break;
                     case BattleMarker icon: marker ??= icon; break;
                     case BattleEffectScene custom: scene ??= custom; break;
                     case BattleVisualTrigger trigger:
@@ -71,7 +73,7 @@ public sealed record BattleAppearance(
                 }
             }
         }
-        return hasEffects ? new(tint, transparency, glow, particles, aura, marker, scene, triggers) : null;
+        return hasEffects ? new(tint, transparency, glow, particles, aura, marker, scene, triggers, shield) : null;
     }
 }
 

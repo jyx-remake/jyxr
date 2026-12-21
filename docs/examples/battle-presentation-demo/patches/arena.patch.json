@@ -6,6 +6,18 @@
       "path": ["talentIds"], "values": ["轻功大师"]
     },
     {
+      "op": "append", "target": {"kind": "character", "id": "木头人"},
+      "path": ["talentIds"], "values": ["金钟罩"]
+    },
+    {
+      "op": "append", "target": {"kind": "character", "id": "主角"},
+      "path": ["specialSkillIds"], "values": ["武穆兵法"]
+    },
+    {
+      "op": "merge", "target": {"kind": "specialSkill", "id": "武穆兵法"},
+      "value": {"cost": {"rage": 0}}
+    },
+    {
       "op": "merge", "target": {"kind": "gameConfig"},
       "value": {"initialStorySegmentId": "试招场_开场"}
     },

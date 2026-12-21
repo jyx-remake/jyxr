@@ -355,6 +355,12 @@ public sealed partial class JsonContentLoader
                     Ensure(aura.Opacity is > 0 and <= 1, $"{path} 脚底光环 opacity 应大于 0 且不超过 1。");
                     Ensure(aura.Seconds is >= 1 and <= 30, $"{path} 脚底光环 seconds 应为 1～30 秒。");
                     break;
+                case BattleShield shield:
+                    ValidateVisualColor(path, shield.Color);
+                    Ensure(shield.Size is >= 0.5f and <= 1.3f, $"{path} 光盾 size 应为 0.5～1.3。");
+                    Ensure(shield.Opacity is > 0 and <= 1, $"{path} 光盾 opacity 应大于 0 且不超过 1。");
+                    Ensure(shield.Seconds is >= 0.5 and <= 10, $"{path} 光盾 seconds 应为 0.5～10 秒。");
+                    break;
                 case BattleMarker marker:
                     Ensure(!string.IsNullOrWhiteSpace(marker.Icon), $"{path} 头顶标记必须填写 icon。");
                     break;
@@ -400,9 +406,10 @@ public sealed partial class JsonContentLoader
     internal static void ValidateBattlePresentation(BattlePresentationDefinition? value, string owner)
     {
         if (value is null) return;
-        void Range(string field, double number, double min, double max) =>
-            Ensure(number >= min && number <= max, $"{owner}.battlePresentation.{field} must be in [{min}, {max}].");
-        void ValidateHit(string field, HitMotion? motion)
+        void Range(string field, double? number, double min, double max) =>
+            Ensure(number is null || (number >= min && number <= max),
+                $"{owner}.battlePresentation.{field} must be in [{min}, {max}].");
+        void ValidateHit(string field, HitMotionDefinition? motion)
         {
             if (motion is null) return;
             Range($"{field}.recoil", motion.Recoil, 0, 36);
@@ -787,8 +794,18 @@ public sealed partial class JsonContentLoader
             return;
         }
 
-        Ensure(hook.Effects.Count > 0 || hook.FloatText is not null || hook.Speech is not null,
-            $"{ownerName} has battle hook '{hook.Timing}' without effects, float text, or speech.");
+        Ensure(hook.Effects.Count > 0 || hook.FloatText is not null || hook.Speech is not null || hook.TriggerAnimation is not null,
+            $"{ownerName} has battle hook '{hook.Timing}' without effects, float text, speech, or animation.");
+        if (hook.TriggerAnimation is { } animation)
+        {
+            var path = $"{ownerName} battle hook '{hook.Timing}'.triggerAnimation";
+            Ensure(!string.IsNullOrWhiteSpace(animation.Animation) &&
+                animation.Animation.Split('/').All(part => part.Length > 0 &&
+                    part.All(c => char.IsLetterOrDigit(c) || c is '-' or '_')),
+                $"{path}.animation 应为不带扩展名的技能动画 ID。");
+            Ensure(animation.Size is >= 0.1f and <= 2, $"{path}.size 应为 0.1～2。");
+            Ensure(animation.Speed is >= 0.25f and <= 4, $"{path}.speed 应为 0.25～4。");
+        }
         ValidateBattleHookFloatText(hook, ownerName);
         ValidateBattleHookSpeech(hook, ownerName);
 

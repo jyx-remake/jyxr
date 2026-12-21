@@ -13,6 +13,30 @@ namespace Game.Tests;
 public sealed class BattleEngineTests
 {
     [Fact]
+    public void TriggerAnimation_DeduplicatesOnlyWithinOneHookContextAndSkipsPreview()
+    {
+        var hook = new HookAffix
+        {
+            Timing = HookTiming.BeforeSkillCost,
+            TriggerAnimation = new BattleTriggerAnimation("aoyi_jinzhong")
+        };
+        var talent = new TalentDefinition { Id = "ward", Name = "ward", Affixes = [hook, hook] };
+        var strike = TestContentFactory.CreateExternalSkill("strike", powerBase: 10, castSize: 3);
+        var source = CreateUnit("source", 1, new(0, 0), talents: [talent],
+            externalSkills: [new InitialExternalSkillEntryDefinition(strike, 1)]);
+        var target = CreateUnit("target", 2, new(1, 0));
+        source.ActionGauge = 100;
+        var state = new BattleState(new BattleGrid(4, 4), [source, target]);
+        var engine = new BattleEngine(random: new FixedRandomService(0.5));
+        engine.BeginAction(state, source.Id);
+        var skill = source.Character.GetExternalSkills().Single();
+        Assert.True(engine.EvaluateSkillAvailability(state, source.Id, skill).IsAvailable);
+        var result = engine.CastSkill(state, source.Id, skill, target.Position);
+        Assert.True(result.Success);
+        Assert.Single(result.Messages.OfType<BattleCue>(), cue => cue.Kind == BattleCueKind.AnimationRequested);
+    }
+
+    [Fact]
     public void GetImpactPositions_ReturnsLegacyFaceSquare()
     {
         var target = new GridPosition(3, 3);

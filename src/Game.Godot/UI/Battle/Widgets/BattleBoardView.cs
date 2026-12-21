@@ -253,6 +253,13 @@ public partial class BattleBoardView : Control
 		}
 	}
 
+	internal void PlayTriggerAnimation(string unitId, BattleTriggerAnimation animation)
+	{
+		if (_unitViews.TryGetValue(unitId, out var view) && view.Visible &&
+			AssetResolver.LoadSkillAnimation(animation.Animation) is { } library)
+			view.PlayTriggerAnimation(BattleSkillViewScene, library, animation.Size, animation.Speed);
+	}
+
 	public void ApplyUnitFacing(string unitId, BattleFacing facing)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(unitId);

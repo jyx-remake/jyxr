@@ -34,6 +34,33 @@ func run():
 	check(aura.texture is GradientTexture2D and aura.z_index < 0, "ring has a drawable quad behind combatant")
 	aura.free()
 	pulse.free()
+	var gold = unit.StatusShieldScene.instantiate()
+	var ice = unit.StatusShieldScene.instantiate()
+	unit.add_child(gold)
+	unit.add_child(ice)
+	gold.material.set_shader_parameter("tint", Color.GOLD)
+	ice.material.set_shader_parameter("tint", Color.LIGHT_BLUE)
+	ice.material.set_shader_parameter("progress", 0.5)
+	check(gold.material.get_shader_parameter("tint") == Color.GOLD and
+		gold.material != ice.material, "shields have independent tint and breathing")
+	check(gold.z_index < 0 and gold.texture.get_height() > 170, "shield behind unit, outside HUD")
+	gold.free()
+	ice.free()
+	var skill_view = load("res://scenes/ui/battle/battle_skill_view.tscn")
+	var bell = load("res://assets/animation/skill/aoyi_jinzhong.tres")
+	unit.PlayTriggerAnimation(skill_view, bell, 0.54, 2.0)
+	await frames(6)
+	var triggers = unit.get_node("TriggerAnimations")
+	var effect = triggers.get_child(0)
+	check(is_equal_approx(effect.scale.x, 0.54) and effect.get_node("%Sprite").texture != null,
+		"golden bell plays on the target")
+	Engine.time_scale = 5
+	await frames(10)
+	Engine.time_scale = 1
+	# process_frame fires after the current frame's scaled delta was computed.
+	await process_frame
+	check(triggers.get_child_count() == 0 and is_equal_approx(bell.get_animation("default").length, 1.25),
+		"one-shot released without changing the shared skill animation")
 	var anchor = unit.position
 	var hp = bar.global_position
 	var foot = shadow.global_position
@@ -136,11 +163,14 @@ func run():
 	root.add_child(exiting)
 	exiting.StartAfterimages(2, 0.26, 0.5, Color.RED)
 	exiting.SetBodyEffect(Color.RED, 1.0, Color.GOLD, 1.0)
+	exiting.PlayTriggerAnimation(skill_view, bell, 0.54, 2.0)
+	var interrupted = exiting.get_node("TriggerAnimations").get_child(0)
 	await frames(3)
 	root.remove_child(exiting)
 	check(exiting.get_node("%Sprite").material == null, "exit clears body material")
 	check(not exiting.is_processing() and not exiting.get_node("Afterimage1").visible, "exit clears trail")
 	exiting.free()
 	await frames(2)
+	check(not is_instance_valid(interrupted), "exit releases unfinished trigger animation")
 	print("Battle motion: ", "FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

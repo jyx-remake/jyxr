@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Tests/BattleProtectionTest.cs" id="1_test"]
+[ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_board_view.tscn" id="2_board"]
+[ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_log_drawer.tscn" id="3_log"]
+[ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_legend_overlay.tscn" id="4_legend"]
+
+[node name="BattleProtectionTest" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_test")
+LegendScene = ExtResource("4_legend")
+
+[node name="Backdrop" type="TextureRect" parent="."]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+expand_mode = 1
+stretch_mode = 6
+modulate = Color(0.8, 0.8, 0.8, 1)
+
+[node name="Board" parent="." instance=ExtResource("2_board")]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -534.6
+offset_top = -319.6
+offset_right = 59.4
+offset_bottom = 124.4
+scale = Vector2(1.8, 1.8)
+
+[node name="Log" parent="." instance=ExtResource("3_log")]
+unique_name_in_owner = true
+visible = false
+
+[node name="Banner" type="ColorRect" parent="."]
+z_index = 30
+anchor_right = 1.0
+offset_bottom = 136.0
+color = Color(0.055, 0.067, 0.073, 0.86)
+
+[node name="Step" type="Label" parent="Banner"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(1, 0.88, 0.62, 1)
+theme_override_font_sizes/font_size = 40
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "护体演武　　正在装配原版数据"

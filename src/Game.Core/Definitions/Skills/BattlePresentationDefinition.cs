@@ -10,21 +10,33 @@ public enum BattleImpactMode
     [JsonStringEnumMemberName("caster")] Caster,
 }
 
-public sealed record HitMotion(float Recoil = 0, float Flash = 0, double Seconds = 0.16);
-public sealed record AttackMotion(float Windup = 0, float Lunge = 0);
+// Keep missing values through every skill layer. Defaults are resolved only at playback.
+public sealed record HitMotionDefinition(float? Recoil = null, float? Flash = null, double? Seconds = null)
+{
+    public HitMotionDefinition Overlay(HitMotionDefinition? value) =>
+        value is null or { Recoil: null, Flash: null, Seconds: null } ? this :
+            new(value.Recoil ?? Recoil, value.Flash ?? Flash, value.Seconds ?? Seconds);
+}
+
+public sealed record AttackMotionDefinition(float? Windup = null, float? Lunge = null)
+{
+    public AttackMotionDefinition Overlay(AttackMotionDefinition? value) =>
+        value is null or { Windup: null, Lunge: null } ? this :
+            new(value.Windup ?? Windup, value.Lunge ?? Lunge);
+}
 
 public sealed record BattlePresentationDefinition(
-    HitMotion? Hit = null,
-    HitMotion? CriticalHit = null,
-    AttackMotion? Attack = null,
+    HitMotionDefinition? Hit = null,
+    HitMotionDefinition? CriticalHit = null,
+    AttackMotionDefinition? Attack = null,
     BattleImpactMode? ImpactMode = null)
 {
     public static BattlePresentationDefinition None { get; } = new();
 
     public BattlePresentationDefinition Overlay(BattlePresentationDefinition? value) =>
         value is null ? this : new(
-            value.Hit ?? Hit,
-            value.CriticalHit ?? CriticalHit,
-            value.Attack ?? Attack,
+            Hit?.Overlay(value.Hit) ?? value.Hit,
+            CriticalHit?.Overlay(value.CriticalHit) ?? value.CriticalHit,
+            Attack?.Overlay(value.Attack) ?? value.Attack,
             value.ImpactMode ?? ImpactMode);
 }

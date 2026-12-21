@@ -51,17 +51,20 @@ public sealed record BattleCue : BattleMessage
         string unitId,
         HookTiming? timing = null,
         BattleSpeechCue? speech = null,
-        BattleFloatTextCue? floatText = null)
+        BattleFloatTextCue? floatText = null,
+        BattleTriggerAnimation? animation = null)
         : base(unitId, timing)
     {
         Kind = kind;
         Speech = speech;
         FloatText = floatText;
+        Animation = animation;
     }
 
     public BattleCueKind Kind { get; }
     public BattleSpeechCue? Speech { get; }
     public BattleFloatTextCue? FloatText { get; }
+    public BattleTriggerAnimation? Animation { get; }
 }
 
 public sealed record BattleTrace : BattleMessage
@@ -118,6 +121,7 @@ public enum BattleCueKind
 {
     SpeechRequested,
     FloatTextRequested,
+    AnimationRequested,
 }
 
 public enum BattleTraceKind
@@ -126,6 +130,7 @@ public enum BattleTraceKind
 }
 
 public sealed record BattleSpeechCue(string Text);
+public sealed record BattleTriggerAnimation(string Animation, float Size = 1, float Speed = 1);
 public sealed record BattleBuffReductionEvent(
     string BuffId,
     int LevelReduction,

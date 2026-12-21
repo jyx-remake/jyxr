@@ -29,7 +29,10 @@ internal sealed class BattleEventPresenter(
 
         if (message is BattleCue cue)
         {
-            if (cue.Kind == BattleCueKind.SpeechRequested && !string.IsNullOrWhiteSpace(cue.Speech?.Text))
+            if (cue.Kind == BattleCueKind.AnimationRequested && cue.Animation is { } animation &&
+                GameRoot.UserSettings.Current.EnhancedBattlePresentation)
+                board.PlayTriggerAnimation(cue.UnitId, animation);
+            else if (cue.Kind == BattleCueKind.SpeechRequested && !string.IsNullOrWhiteSpace(cue.Speech?.Text))
                 board.PlaySpeech(cue.UnitId, cue.Speech.Text);
             else if (cue.Kind == BattleCueKind.FloatTextRequested && !string.IsNullOrWhiteSpace(cue.FloatText?.Text))
                 board.PlayFloatText(cue.UnitId, cue.FloatText.Text, cue.FloatText.Style);

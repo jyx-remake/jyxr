@@ -12,6 +12,14 @@ public partial class BattleSkillView : Node2D
 		_animationPlayer = GetNode<AnimationPlayer>("%AnimationPlayer");
 	}
 
+	// Trigger effects follow their owner and may be removed before the clip ends.
+	internal void PlayOnce(AnimationLibrary library, float speed)
+	{
+		_animationPlayer.AddAnimationLibrary(_libraryKey, library);
+		_animationPlayer.AnimationFinished += _ => QueueFree();
+		_animationPlayer.Play("default", customSpeed: speed);
+	}
+
 	public void Play(AnimationLibrary? animationLibrary)
 	{
 		_ = PlayAsync(animationLibrary);
