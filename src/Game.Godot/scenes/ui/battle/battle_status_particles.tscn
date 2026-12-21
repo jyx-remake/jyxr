@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Shader_particles"]
+code = "shader_type canvas_item;
+
+uniform int shape;
+uniform vec4 tint : source_color;
+uniform float opacity;
+varying float age;
+varying float phase;
+
+void vertex() {
+    // The ramp encodes normalized lifetime so motion follows particle playback speed.
+    age = COLOR.a;
+    phase = float(INSTANCE_ID) * 2.4 + age * 5.0;
+    if (shape == 1) {
+        VERTEX *= vec2(0.86, 1.55) * (1.15 - 0.65 * age);
+    } else if (shape == 2) {
+        VERTEX *= vec2(1.5, 1.0) * (0.75 + age);
+    } else {
+        VERTEX *= 0.63;
+    }
+    VERTEX.x += sin(phase) * (shape == 2 ? 8.0 : 3.0);
+}
+
+void fragment() {
+    vec2 p = UV * 2.0 - 1.0;
+    float fade = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.58, 1.0, age));
+    float alpha;
+    float bright;
+    if (shape == 1) {
+        p.x += 0.24 * sin(phase + p.y * 4.0) * (0.6 - p.y * 0.4);
+        p.x /= max(0.1, 0.56 + p.y * 0.45);
+        float r = length(p);
+        alpha = (1.0 - smoothstep(0.2, 1.0, r)) * (0.86 + p.y * 0.14);
+        bright = 0.7 * (1.0 - smoothstep(0.0, 0.52, r));
+    } else if (shape == 2) {
+        p.y += 0.16 * sin(p.x * 5.0 + phase);
+        alpha = 0.58 * (1.0 - smoothstep(0.05, 0.95, length(p)));
+        bright = 0.1;
+    } else {
+        float r = length(p);
+        float star = min(abs(p.x), abs(p.y)) * 5.0 + r;
+        alpha = max(1.0 - smoothstep(0.3, 1.0, star), exp(-5.0 * r * r) * 0.75);
+        bright = 1.0 - smoothstep(0.0, 0.35, r);
+    }
+    COLOR = vec4(mix(tint.rgb, vec3(1.0), bright), opacity * alpha * fade);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_particles"]
+resource_local_to_scene = true
+shader = SubResource("Shader_particles")
+
+[sub_resource type="Gradient" id="Gradient_age"]
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1)
+
+[sub_resource type="PlaceholderTexture2D" id="Texture_quad"]
+size = Vector2(32, 32)
+
+[node name="StatusParticles" type="CPUParticles2D"]
+z_index = -1
+material = SubResource("Material_particles")
+emitting = false
+texture = SubResource("Texture_quad")
+local_coords = true
+randomness = 0.2
+emission_shape = 3
+direction = Vector2(0, -1)
+spread = 10.0
+gravity = Vector2(0, 0)
+color_ramp = SubResource("Gradient_age")

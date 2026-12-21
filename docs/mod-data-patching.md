@@ -150,7 +150,9 @@ data/maps/sects/wudang.json
 }
 ```
 
-支持以下目标：`battle`、`scopedBattleEffect`、`character`、`externalSkill`、`gameTip`、`growTemplate`、`internalSkill`、`legendSkill`、`map`、`worldTrigger`、`resource`、`sect`、`shop`、`specialSkill`、`item`、`itemTag`、`equipmentRandomAffixTable`、`buff`、`talent`、`tower` 和 `gameConfig`。
+支持的目标包括 `battle`、`battleVisualEffect`、`scopedBattleEffect`、`character`、`externalSkill`、`gameTip`、`growTemplate`、`internalSkill`、`legendSkill`、`map`、`worldTrigger`、`resource`、`sect`、`shop`、`specialSkill`、`item`、`itemTag`、`equipmentRandomAffixTable`、`buff`、`talent`、`tower` 和 `gameConfig`。
+
+`battleVisualEffect` 对应可选的 `data/battle-visual-effects.json`。状态、天赋、装备、内外功可用 `battle_visual` 词缀引用同一预设，详见[战斗表现开发与 MOD 接口](battle-presentation.md)。
 
 普通目标必须提供稳定 `id`，`gameConfig` 不提供 ID。
 

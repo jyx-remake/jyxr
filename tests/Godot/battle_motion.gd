@@ -22,6 +22,18 @@ func run():
 	var slot = unit.get_node("%AnimationSlot")
 	var bar = unit.get_node("%HpBar")
 	var shadow = unit.get_node("Shadow")
+	var mist = unit.StatusParticlesScene.instantiate()
+	var flame = unit.StatusParticlesScene.instantiate()
+	check(mist.local_coords and mist.z_index < 0, "particles follow the unit behind the sprite")
+	check(mist.material != flame.material, "particle material must be independent per unit")
+	mist.free()
+	flame.free()
+	var aura = unit.StatusRingScene.instantiate()
+	var pulse = unit.StatusRingScene.instantiate()
+	check(aura.material != pulse.material, "aura and pulse need independent shader parameters")
+	check(aura.texture is GradientTexture2D and aura.z_index < 0, "ring has a drawable quad behind combatant")
+	aura.free()
+	pulse.free()
 	var anchor = unit.position
 	var hp = bar.global_position
 	var foot = shadow.global_position
@@ -63,8 +75,26 @@ func run():
 	await frames(2)
 	check(not unit.is_processing(), "ordinary movement has no sampled history")
 	unit.PlayMoveLoop()
-	unit.StartAfterimages(2, 0.26, 0.5, Color.SKY_BLUE)
 	var sprite = unit.get_node("%Sprite")
+	var original_material = sprite.material
+	unit.SetBodyEffect(Color(0, 1, 0, 0.3), 0.55, Color.GOLD, 1.0)
+	var body = sprite.material
+	check(body != null and is_equal_approx(body.get_shader_parameter("opacity"), 0.55), "body opacity")
+	check(bar.material != body and shadow.material != body, "body effect excludes HUD and shadow")
+	await frames(30)
+	check(body.get_shader_parameter("pulse") > 0.98, "body pulse peak")
+	unit.SetBodyEffect(Color.BLUE, 1.0, Color.GOLD, 1.0)
+	check(sprite.material == body and body.get_shader_parameter("pulse") > 0.98, "opacity change preserves pulse")
+	unit.AnimateHit(Vector2.RIGHT, 7, 0.5, 0.18)
+	await frames(15)
+	check(sprite.material == body and slot.modulate.is_equal_approx(tint), "hit preserves body effect")
+	Engine.time_scale = 5
+	await frames(3)
+	check(body.get_shader_parameter("pulse") < 0.05, "body pulse follows battle speed")
+	Engine.time_scale = 1
+	unit.ClearBodyEffect()
+	check(sprite.material == original_material, "body material restored")
+	unit.StartAfterimages(2, 0.26, 0.5, Color.SKY_BLUE)
 	sprite.scale.x = -1
 	for i in 22:
 		unit.position.x -= 8
@@ -105,8 +135,10 @@ func run():
 	var exiting = load("res://scenes/ui/battle/battle_unit_view.tscn").instantiate()
 	root.add_child(exiting)
 	exiting.StartAfterimages(2, 0.26, 0.5, Color.RED)
+	exiting.SetBodyEffect(Color.RED, 1.0, Color.GOLD, 1.0)
 	await frames(3)
 	root.remove_child(exiting)
+	check(exiting.get_node("%Sprite").material == null, "exit clears body material")
 	check(not exiting.is_processing() and not exiting.get_node("Afterimage1").visible, "exit clears trail")
 	exiting.free()
 	await frames(2)

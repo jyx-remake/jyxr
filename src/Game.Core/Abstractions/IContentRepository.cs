@@ -12,6 +12,7 @@ public interface IContentRepository
     BattleDefinition GetBattle(string id);
     bool TryGetBattle(string id, [NotNullWhen(true)] out BattleDefinition? definition);
     IReadOnlyCollection<BattleDefinition> GetBattles();
+    bool TryGetBattleVisualEffect(string id, [NotNullWhen(true)] out BattleVisualEffectDefinition? definition);
     ScopedBattleEffectDefinition GetScopedBattleEffect(string id);
     bool TryGetScopedBattleEffect(string id, [NotNullWhen(true)] out ScopedBattleEffectDefinition? definition);
     IReadOnlyCollection<ScopedBattleEffectDefinition> GetScopedBattleEffects();

@@ -102,4 +102,5 @@ public sealed class CharacterProjection
     public IReadOnlySet<TalentDefinition> EffectiveTalents { get; }
     public string? ResolvedModelId { get; }
     public MoveAfterimageAffix? MoveAfterimage { get; }
+    public IReadOnlyList<BattleVisualAffix> BattleVisuals { get; init; } = [];
 }

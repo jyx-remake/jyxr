@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Shader_ring"]
+code = "shader_type canvas_item;
+uniform vec4 tint : source_color;
+uniform float progress;
+uniform int mode;
+
+float stroke(float distance_to_line, float width) {
+    return 1.0 - smoothstep(width, width + 0.045, abs(distance_to_line));
+}
+
+void fragment() {
+    vec2 p = UV * 2.0 - 1.0;
+    float r = length(p);
+    float a = atan(p.y, p.x + 0.0001) - progress * TAU;
+    float light;
+    float alpha;
+    if (mode == 0) {
+        float sweep = 0.5 + 0.5 * cos(3.0 * a);
+        float rim = stroke(r - 0.85, 0.012);
+        float arc = stroke(r - 0.72, 0.018) * smoothstep(-0.3, 0.2, cos(6.0 * a));
+        float bead = abs(r - 0.85) + abs(sin(3.0 * a)) * 0.54;
+        float diamond = 1.0 - smoothstep(0.105, 0.15, bead);
+        float haze = exp(-22.0 * pow(abs(r - 0.77), 2.0)) * (0.22 + 0.16 * sweep);
+        light = max(diamond, rim * sweep * 0.95);
+        alpha = max(diamond, max(rim * (0.64 + 0.36 * sweep), arc * 0.78)) + haze;
+    } else {
+        float t = mode == 1 ? progress : 1.0 - progress;
+        float d = r - (0.32 + 0.54 * sin(t * 2.2));
+        float wave = stroke(d, 0.025);
+        float glint = pow(0.5 + 0.5 * cos(5.0 * a), 4.0);
+        light = wave * (0.55 + 0.45 * glint);
+        alpha = (wave + (0.45 + glint) * exp(-30.0 * d * d)) * sin(progress * PI);
+    }
+    COLOR = vec4(mix(tint.rgb, vec3(1.0), light), tint.a * clamp(alpha, 0.0, 1.0) * (1.0 - smoothstep(0.94, 1.0, r)));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_ring"]
+resource_local_to_scene = true
+shader = SubResource("Shader_ring")
+
+[sub_resource type="Gradient" id="Gradient_quad"]
+
+[sub_resource type="GradientTexture2D" id="Texture_ring"]
+gradient = SubResource("Gradient_quad")
+width = 144
+height = 40
+
+[node name="StatusRing" type="Sprite2D"]
+z_index = -1
+texture = SubResource("Texture_ring")
+material = SubResource("Material_ring")

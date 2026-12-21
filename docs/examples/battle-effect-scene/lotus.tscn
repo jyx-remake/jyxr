@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[sub_resource type="Animation" id="Animation_lotus"]
+resource_name = "breathe"
+length = 3.0
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/path = NodePath(".:modulate:a")
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.5, 3),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.45, 0.95, 0.45]
+}
+
+[sub_resource type="AnimationLibrary" id="Library_lotus"]
+_data = {&"breathe": SubResource("Animation_lotus")}
+
+[node name="Lotus" type="Node2D"]
+scale = Vector2(1.1, 1.18)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("Library_lotus")
+autoplay = "breathe"
+
+[node name="Petal0" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = -1.26
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)
+
+[node name="Petal6" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = 1.26
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)
+
+[node name="Petal1" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = -0.84
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)
+
+[node name="Petal5" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = 0.84
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)
+
+[node name="Petal2" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = -0.42
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)
+
+[node name="Petal4" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = 0.42
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)
+
+[node name="Petal3" type="Polygon2D" parent="."]
+position = Vector2(0, -7)
+rotation = 0.00
+antialiased = true
+polygon = PackedVector2Array(0, 0, -11, -20, -12, -34, -8, -47, 0, -64, 8, -47, 12, -34, 11, -20)
+vertex_colors = PackedColorArray(0.16, 0.35, 1, 0.15, 0.23, 0.62, 1, 0.45, 0.34, 0.85, 1, 0.6, 0.46, 1, 1, 0.85, 1, 1, 1, 1, 0.46, 1, 1, 0.85, 0.34, 0.85, 1, 0.6, 0.23, 0.62, 1, 0.45)

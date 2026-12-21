@@ -19,6 +19,7 @@ public interface IAffixProvider
 [JsonDerivedType(typeof(GrantTalentAffix), "grant_talent")]
 [JsonDerivedType(typeof(GrantModelAffix), "grant_model")]
 [JsonDerivedType(typeof(MoveAfterimageAffix), "move_afterimage")]
+[JsonDerivedType(typeof(BattleVisualAffix), "battle_visual")]
 [JsonDerivedType(typeof(SkillBonusModifierAffix), "skill_bonus_modifier")]
 [JsonDerivedType(typeof(WeaponBonusModifierAffix), "weapon_bonus_modifier")]
 [JsonDerivedType(typeof(LegendSkillChanceModifierAffix), "legend_skill_chance_modifier")]
@@ -61,6 +62,20 @@ public sealed record GrantTalentAffix(string TalentId) : AffixDefinition
 }
 
 public sealed record GrantModelAffix(string ModelId, int Priority, string Description = "") : AffixDefinition;
+
+public sealed record BattleVisualAffix(string VisualEffect, int Priority = 0) : AffixDefinition
+{
+    [JsonIgnore]
+    public BattleVisualEffectDefinition Preset { get; private set; } = null!;
+
+    public override void Resolve(IContentRepository contentRepository)
+    {
+        if (string.IsNullOrWhiteSpace(VisualEffect) ||
+            !contentRepository.TryGetBattleVisualEffect(VisualEffect, out var preset))
+            throw new InvalidOperationException($"battle_visual.visualEffect 找不到预设「{VisualEffect}」。");
+        Preset = preset;
+    }
+}
 
 public sealed record SkillBonusModifierAffix(string SkillId, ModifierValue Value) : AffixDefinition;
 

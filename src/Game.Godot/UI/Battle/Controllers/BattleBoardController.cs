@@ -53,6 +53,7 @@ internal sealed class BattleBoardController(
     private void RefreshUnits(BattleState state)
     {
         var actingUnitId = state.CurrentAction?.ActingUnitId;
+        var enhanced = Game.UserSettings.Current.EnhancedBattlePresentation;
         board.RenderUnits(state.Units.Select(unit => new BattleBoardUnitVisual(
             unit.Id,
             unit.Character.Name,
@@ -70,7 +71,8 @@ internal sealed class BattleBoardController(
             (int)Math.Round(unit.ActionGauge, MidpointRounding.AwayFromZero),
             AssetResolver.LoadTexture(unit.Character.Portrait),
             unit.ActiveBuffs.Select(static buff => new BattleBoardBuffVisual(
-                buff.Definition.Name, buff.Definition.IsDebuff, buff.Level, buff.RemainingTurns)).ToArray()))
+                buff.Definition.Name, buff.Definition.IsDebuff, buff.Level, buff.RemainingTurns)).ToArray(),
+            BattleAppearance.Resolve(unit, enhanced), enhanced))
             .ToArray());
     }
 

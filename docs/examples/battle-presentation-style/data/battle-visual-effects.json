@@ -1,0 +1,39 @@
+[
+  {
+    "id": "示例.清风",
+    "effects": [
+      {"type": "人物染色", "color": "淡蓝", "strength": 0.12},
+      {"type": "呼吸发光", "color": "冰蓝", "strength": 0.16, "seconds": 2.4}
+    ]
+  },
+  {
+    "id": "示例.烈阳",
+    "effects": [
+      {"type": "人物染色", "color": "橙色", "strength": 0.42},
+      {"type": "呼吸发光", "color": "金", "strength": 0.46, "seconds": 1.6},
+      {"type": "粒子", "preset": "气焰升腾", "color": "橙", "density": 22},
+      {"type": "脚底光环", "color": "金"},
+      {"type": "头顶标记", "icon": "icon/icon_teji_004"},
+      {"type": "触发动画", "color": "金", "interval": 3}
+    ]
+  },
+  {
+    "id": "示例.毒气",
+    "effects": [
+      {"type": "人物染色", "color": "绿", "strength": 0.45},
+      {"type": "粒子", "preset": "毒雾", "color": "绿", "position": "脚底", "density": 16},
+      {"type": "脚底光环", "color": "绿", "seconds": 6}
+    ]
+  },
+  {
+    "id": "示例.回春",
+    "effects": [
+      {"type": "粒子", "preset": "光点上浮", "color": "青绿"},
+      {"type": "触发动画", "color": "青绿", "interval": 2.5}
+    ]
+  },
+  {
+    "id": "示例.幻身",
+    "effects": [{"type": "透明", "opacity": 0.55}]
+  }
+]

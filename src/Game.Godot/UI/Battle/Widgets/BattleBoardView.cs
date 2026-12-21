@@ -1,5 +1,6 @@
 using Game.Core.Affix;
 using Game.Core.Battle;
+using Game.Core.Definitions;
 using Game.Core.Definitions.Skills;
 using Game.Presentation.Battle;
 using Game.Core.Model;
@@ -168,7 +169,7 @@ public partial class BattleBoardView : Control
 		if (afterimage is not null && mode == BattleMovementPresentationMode.Step)
 		{
 			var tint = afterimage.ColorName == "原色"
-				? Colors.Transparent : new Color(MoveAfterimageAffix.Palette[afterimage.ColorName]);
+				? Colors.Transparent : new Color(BattleVisualColors.Palette[afterimage.ColorName]);
 			unitView.StartAfterimages(afterimage.Count, afterimage.Seconds, afterimage.Opacity, tint);
 		}
 		var previousDirection = Vector2.Zero;
@@ -618,7 +619,9 @@ public sealed record BattleBoardUnitVisual(
 	int Rage,
 	int ActionGauge,
 	Texture2D? PortraitTexture,
-	IReadOnlyList<BattleBoardBuffVisual> Buffs);
+	IReadOnlyList<BattleBoardBuffVisual> Buffs,
+	BattleAppearance? Appearance,
+	bool EnhancedPresentation);
 
 public sealed record BattleBoardBuffVisual(
 	string Name,

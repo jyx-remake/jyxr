@@ -15,6 +15,7 @@ public sealed partial class JsonContentLoader
         var repository = new InMemoryContentRepository
         {
             Battles = IndexById(package.Battles, "Battle"),
+            BattleVisualEffects = IndexById(package.BattleVisualEffects, "BattleVisualEffect"),
             ScopedBattleEffects = IndexById(package.ScopedBattleEffects, "ScopedBattleEffect"),
             Characters = IndexById(package.Characters, "Character"),
             ExternalSkills = IndexById(package.ExternalSkills, "ExternalSkill"),

@@ -36,7 +36,10 @@ public static class AffixProjectionBuilder
         foreach (var affix in resolved.Affixes)
             if (affix is MoveAfterimageAffix candidate && (trail is null || candidate.Priority >= trail.Priority))
                 trail = candidate;
-        return new CharacterProjection(Build(entries), resolved.EffectiveTalents, selectedModel, trail);
+        return new CharacterProjection(Build(entries), resolved.EffectiveTalents, selectedModel, trail)
+        {
+            BattleVisuals = resolved.Affixes.OfType<BattleVisualAffix>().ToArray()
+        };
     }
 
     public static AffixProjection Build(IEnumerable<ActiveAffixEntry> sourceEntries)

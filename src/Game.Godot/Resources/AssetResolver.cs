@@ -227,6 +227,16 @@ public static class AssetResolver
 	public static AnimationLibrary? LoadSkillAnimation(string? animationId) =>
 		LoadAnimationLibrary(animationId, "skill");
 
+	public static PackedScene? LoadBattleEffectScene(string id)
+	{
+		var path = $"{AssetsDirectoryPath}/battle-effects/{id}.tscn";
+		if (ResourceLoader.Exists(path, "PackedScene") &&
+			ResourceLoader.Load<PackedScene>(path) is { } scene && scene.CanInstantiate())
+			return scene;
+		Game.Logger.Warning($"Battle effect scene unavailable: {path}");
+		return null;
+	}
+
 	public static string ResolveCharacterName(string characterId)
 	{
 		if (Game.PartyService.TryFindAllMember(characterId, out var character))

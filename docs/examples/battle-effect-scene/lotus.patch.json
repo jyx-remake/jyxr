@@ -1,0 +1,17 @@
+{
+  "format": 2,
+  "operations": [{
+    "op": "merge",
+    "target": {"kind": "battleVisualEffect", "id": "示例.烈阳"},
+    "value": {
+      "effects": [
+        {"type": "人物染色", "color": "冰蓝", "strength": 0.25},
+        {"type": "呼吸发光", "color": "青", "strength": 0.2},
+        {"type": "粒子", "preset": "光点上浮", "color": "冰蓝"},
+        {"type": "自定义场景", "scene": "demo/lotus"},
+        {"type": "头顶标记", "icon": "icon/icon_teji_004"},
+        {"type": "触发动画", "color": "冰蓝", "interval": 3}
+      ]
+    }
+  }]
+}

@@ -15,7 +15,7 @@ internal static class DefinitionSourceReader
         var sourcePath = Path.Combine(dataDirectoryPath, spec.SourcePath);
         var filePaths = spec.SourceKind switch
         {
-            ContentTypeSourceKind.File => GetFilePath(sourcePath, spec, dataDirectoryPath, required),
+            ContentTypeSourceKind.File => GetFilePath(sourcePath, spec, dataDirectoryPath, required && !spec.Optional),
             ContentTypeSourceKind.Directory => GetDirectoryPaths(sourcePath, spec, dataDirectoryPath, required),
             _ => throw new ArgumentOutOfRangeException(nameof(spec), spec.SourceKind, "Unknown content source kind."),
         };

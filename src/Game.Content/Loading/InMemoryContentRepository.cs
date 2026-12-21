@@ -9,6 +9,7 @@ namespace Game.Content.Loading;
 public sealed class InMemoryContentRepository : IContentRepository
 {
 	public required Dictionary<string, BattleDefinition> Battles { get; init; }
+	public Dictionary<string, BattleVisualEffectDefinition> BattleVisualEffects { get; init; } = new(StringComparer.Ordinal);
 	public required Dictionary<string, ScopedBattleEffectDefinition> ScopedBattleEffects { get; init; }
 	public required Dictionary<string, CharacterDefinition> Characters { get; init; }
 	public required Dictionary<string, ExternalSkillDefinition> ExternalSkills { get; init; }
@@ -50,6 +51,8 @@ public sealed class InMemoryContentRepository : IContentRepository
 	public bool TryGetBattle(string id, [NotNullWhen(true)] out BattleDefinition? definition) =>
 		Battles.TryGetValue(id, out definition);
 	public IReadOnlyCollection<BattleDefinition> GetBattles() => Battles.Values;
+	public bool TryGetBattleVisualEffect(string id, [NotNullWhen(true)] out BattleVisualEffectDefinition? definition) =>
+		BattleVisualEffects.TryGetValue(id, out definition);
 	public ScopedBattleEffectDefinition GetScopedBattleEffect(string id) => ScopedBattleEffects[id];
 	public bool TryGetScopedBattleEffect(string id, [NotNullWhen(true)] out ScopedBattleEffectDefinition? definition) =>
 		ScopedBattleEffects.TryGetValue(id, out definition);

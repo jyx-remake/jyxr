@@ -3,9 +3,12 @@ using System.Text.Json.Nodes;
 using Game.Application.Mods;
 using Game.Content.Loading;
 using Game.Core.Affix;
+using Game.Core.Battle;
+using Game.Core.Definitions;
 using Game.Core.Definitions.Skills;
 using Game.Core.Model;
 using Game.Core.Serialization;
+using Game.Presentation.Battle;
 
 namespace Game.Tests;
 
@@ -668,6 +671,218 @@ public sealed class ModSystemTests
         Assert.NotNull(config);
         Assert.NotEmpty(config.InitialPartyCharacterIds);
         Assert.False(string.IsNullOrWhiteSpace(config.InitialStorySegmentId));
+    }
+
+    [Fact]
+    public void BattlePresentation_VisualPresetsComposeAcrossAllProvidersAndRestoreOnRemoval()
+    {
+        var addon = CreateSparseAddonDirectory();
+        File.WriteAllText(Path.Combine(addon, "data", "battle-visual-effects.json"), """
+            [
+              {"id":"calm","effects":[{"type":"人物染色","color":"蓝"},{"type":"呼吸发光","color":"金"}]},
+              {"id":"fire","effects":[{"type":"人物染色","color":"淡红色"},
+                {"type":"粒子","preset":"气焰升腾","color":"橙色","position":"脚底","density":24,"size":1.2,"opacity":0.7,"speed":2}]},
+              {"id":"veil","effects":[{"type":"透明","opacity":0.55}]}
+            ]
+            """);
+        File.WriteAllText(Path.Combine(addon, "data", "internal-skills.json"), """
+            [{"id":"step","name":"step","affixes":[{"minimumLevel":2,"requiresEquippedInternalSkill":true,
+              "effect":{"type":"battle_visual","visualEffect":"fire","priority":5}}]}]
+            """);
+        WritePatch(addon, """
+            {"format":2,"operations":[
+              {"op":"merge","target":{"kind":"battleVisualEffect","id":"calm"},
+               "value":{"effects":[{"type":"人物染色","color":"冰蓝"},{"type":"呼吸发光","color":"金"},
+                 {"type":"粒子","preset":"光点上浮","color":"青绿"}]}},
+              {"op":"append","target":{"kind":"talent","id":"battle_focus"},"path":["affixes"],
+               "values":[{"type":"battle_visual","visualEffect":"calm"}]},
+              {"op":"append","target":{"kind":"buff","id":"burning"},"path":["affixes"],
+               "values":[{"type":"battle_visual","visualEffect":"fire","priority":10}]},
+              {"op":"append","target":{"kind":"item","id":"iron_blade"},"path":["affixes"],
+               "values":[{"type":"battle_visual","visualEffect":"veil"}]},
+              {"op":"append","target":{"kind":"externalSkill","id":"basic_attack"},"path":["affixes"],
+               "values":[{"minimumLevel":3,"effect":{"type":"battle_visual","visualEffect":"veil"}}]}
+            ]}
+            """);
+        var repo = LoadWithAddon(addon).Repository;
+        var hero = TestContentFactory.CreateCharacterInstance("hero", TestContentFactory.CreateCharacterDefinition("hero"));
+        var unit = new BattleUnit("hero", hero, 1, new GridPosition(1, 1));
+        BattleAppearance? Current() => BattleAppearance.Resolve(unit, true);
+        Assert.Null(Current());
+        hero.LearnTalent(repo.GetTalent("battle_focus"));
+        var calm = new BattleAppearance(new BattleTint("冰蓝"), null, new BattleGlow("金"),
+            new BattleParticles("光点上浮", "青绿"));
+        Assert.Equal(calm, Current());
+        Assert.Null(BattleAppearance.Resolve(new BattleUnit("dead", hero, 1, unit.Position, hp: 0), true));
+        var blade = repo.GetEquipment("iron_blade");
+        hero.AddEquipmentInstance(new EquipmentInstance("weapon", blade));
+        hero.RebuildSnapshot();
+        var veiled = calm with { Transparency = new BattleOpacity(0.55f) };
+        Assert.Equal(veiled, Current());
+        hero.SetExternalSkillState(repo.GetExternalSkill("basic_attack"), 2, 0, true);
+        hero.RemoveEquipment(blade.SlotType);
+        hero.RebuildSnapshot();
+        Assert.Equal(calm, Current());
+        hero.SetExternalSkillState(repo.GetExternalSkill("basic_attack"), 3, 0, true);
+        Assert.Equal(veiled, Current());
+        hero.SetInternalSkillState(repo.GetInternalSkill("step"), 2, 0);
+        Assert.Equal(veiled, Current());
+        hero.EquipInternalSkill("step");
+        var fire = veiled with
+        {
+            Tint = new BattleTint("淡红色"),
+            Particles = new BattleParticles("气焰升腾", "橙色", "脚底", 24, 1.2f, 0.7f, 2)
+        };
+        Assert.Equal(fire, Current());
+        hero.EquipInternalSkill(null);
+        Assert.Equal(veiled, Current());
+        var buff = repo.GetBuff("burning");
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 2, 3, "hero", 1)));
+        Assert.Equal(fire, Current());
+        Assert.Null(BattleAppearance.Resolve(unit, false));
+        Assert.False(unit.TryApplyBuff(new BattleBuffInstance(buff, 1, 4, "hero", 2)));
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 2, 5, "hero", 3)));
+        Assert.Equal(fire, Current());
+        Assert.Single(unit.RemoveBuffs(_ => true));
+        Assert.Equal(veiled, Current());
+        hero.RemoveTalent("battle_focus");
+        hero.RemoveExternalSkill("basic_attack");
+        Assert.Null(Current());
+    }
+
+    [Theory]
+    [InlineData("[]", "效果")]
+    [InlineData("""[{"type":"人物染色","color":"未知"}]""", "color")]
+    [InlineData("""[{"type":"人物染色","color":"绿","strength":2}]""", "strength")]
+    [InlineData("""[{"type":"透明","opacity":0}]""", "opacity")]
+    [InlineData("""[{"type":"呼吸发光","color":"红","seconds":0}]""", "seconds")]
+    [InlineData("""[{"type":"透明"},{"type":"透明"}]""", "重复")]
+    [InlineData("""[{"type":"粒子","preset":"未知","color":"红"}]""", "preset")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"未知"}]""", "color")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"红","position":"未知"}]""", "position")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"红","density":33}]""", "density")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"红","size":0}]""", "size")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"红","opacity":1.1}]""", "opacity")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"红","speed":0}]""", "speed")]
+    [InlineData("""[{"type":"粒子","preset":"毒雾","color":"红"},{"type":"粒子","preset":"光点上浮","color":"蓝"}]""", "重复")]
+    [InlineData("""[{"type":"脚底光环","color":"绿","size":1.2}]""", "size")]
+    [InlineData("""[{"type":"脚底光环","color":"绿","opacity":0}]""", "opacity")]
+    [InlineData("""[{"type":"脚底光环","color":"绿","seconds":0}]""", "seconds")]
+    [InlineData("""[{"type":"头顶标记","icon":""}]""", "icon")]
+    [InlineData("""[{"type":"触发动画","color":"未知"}]""", "color")]
+    [InlineData("""[{"type":"触发动画","color":"绿","seconds":0}]""", "seconds")]
+    [InlineData("""[{"type":"触发动画","color":"绿","seconds":1,"interval":1}]""", "interval")]
+    [InlineData("""[{"type":"触发动画","color":"绿","enter":false,"exit":false}]""", "enter")]
+    [InlineData("""[{"type":"自定义场景","scene":"res://demo"}]""", "scene")]
+    [InlineData("""[{"type":"自定义场景","scene":"demo/../test"}]""", "scene")]
+    [InlineData("""[{"type":"自定义场景","scene":"demo/test.tscn"}]""", "scene")]
+    [InlineData("""[{"type":"自定义场景","scene":"demo/test","position":"未知"}]""", "position")]
+    public void BattlePresentation_ValidatesEvenUnusedPresets(string effects, string field)
+    {
+        var addon = CreateSparseAddonDirectory();
+        File.WriteAllText(Path.Combine(addon, "data", "battle-visual-effects.json"),
+            $$"""[{"id":"bad","effects":{{effects}}}]""");
+        var error = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
+        Assert.Contains("bad", error.Message);
+        Assert.Contains(field, error.Message);
+    }
+
+    [Fact]
+    public void BattlePresentation_TriggersFollowPresetMembershipAndRestoreLowerPriorityLayers()
+    {
+        var addon = CreateSparseAddonDirectory();
+        File.WriteAllText(Path.Combine(addon, "data", "battle-visual-effects.json"), """
+            [
+              {"id":"lotus","effects":[{"type":"脚底光环","color":"青绿"},
+                {"type":"自定义场景","scene":"demo/lotus"},{"type":"头顶标记","icon":"icon/lotus"},
+                {"type":"触发动画","color":"青绿","interval":4}]},
+              {"id":"sun","effects":[{"type":"脚底光环","color":"金","size":0.7,"opacity":0.5,"seconds":6},
+                {"type":"触发动画","color":"金","interval":3}]}
+            ]
+            """);
+        WritePatch(addon, """
+            {"format":2,"operations":[
+              {"op":"append","target":{"kind":"talent","id":"battle_focus"},"path":["affixes"],
+               "values":[{"type":"battle_visual","visualEffect":"lotus"}]},
+              {"op":"append","target":{"kind":"buff","id":"burning"},"path":["affixes"],
+               "values":[{"type":"battle_visual","visualEffect":"lotus","priority":1},
+                         {"type":"battle_visual","visualEffect":"sun","priority":10}]}
+            ]}
+            """);
+        var repo = LoadWithAddon(addon).Repository;
+        var hero = TestContentFactory.CreateCharacterInstance("hero", TestContentFactory.CreateCharacterDefinition("hero"));
+        var unit = new BattleUnit("hero", hero, 1, new GridPosition(1, 1));
+        BattleAppearance Current() => Assert.IsType<BattleAppearance>(BattleAppearance.Resolve(unit, true));
+        hero.LearnTalent(repo.GetTalent("battle_focus"));
+        var initial = Current();
+        var lotus = Assert.Single(initial.Triggers!);
+        Assert.Equal(new BattleTriggerChange(lotus, false), BattleAppearance.Transition(null, initial));
+        Assert.Equal(new BattleVisualTrigger("青绿", Interval: 4), lotus.Trigger);
+        Assert.Equal(new BattleEffectScene("demo/lotus"), initial.Scene);
+        Assert.Equal(new BattleMarker("icon/lotus"), initial.Marker);
+        var buff = repo.GetBuff("burning");
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 2, 3, "hero", 1)));
+        var both = Current();
+        Assert.Equal(2, both.Triggers!.Count);
+        Assert.Equal("sun", both.Periodic!.Id);
+        Assert.Equal(new BattleAura("金", 0.7f, 0.5f, 6), both.Aura);
+        Assert.Equal(initial.Scene, both.Scene);
+        Assert.Equal(new BattleTriggerChange(both.Periodic, false), BattleAppearance.Transition(initial, both));
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 2, 5, "hero", 2)));
+        Assert.Null(BattleAppearance.Transition(both, Current()));
+        hero.RemoveTalent("battle_focus");
+        Assert.Null(BattleAppearance.Transition(both, Current()));
+        hero.LearnTalent(repo.GetTalent("battle_focus"));
+        Assert.Single(unit.RemoveBuffs(_ => true));
+        var restored = Current();
+        Assert.Equal(new BattleTriggerChange(both.Periodic, true), BattleAppearance.Transition(both, restored));
+        Assert.Equal(lotus, restored.Periodic);
+        Assert.Equal(new BattleAura("青绿"), restored.Aura);
+        hero.RemoveTalent("battle_focus");
+        Assert.Null(BattleAppearance.Resolve(unit, true));
+        Assert.Equal(new BattleTriggerChange(lotus, true), BattleAppearance.Transition(restored, null));
+    }
+
+    [Fact]
+    public void BattlePresentation_PeriodicOnlyDoesNotFlashOnEnterOrExit()
+    {
+        var source = new BattleTriggerSource("pulse", new BattleVisualTrigger("金", false, false, 3));
+        var active = new BattleAppearance(null, null, null, Triggers: [source]);
+        Assert.Equal(source, active.Periodic);
+        Assert.Null(BattleAppearance.Transition(null, active));
+        Assert.Null(BattleAppearance.Transition(active, null));
+    }
+
+    [Fact]
+    public void BattlePresentation_ParticlesWithoutBodyEffectFollowBuffLifetime()
+    {
+        var addon = CreateSparseAddonDirectory();
+        File.WriteAllText(Path.Combine(addon, "data", "battle-visual-effects.json"),
+            """[{"id":"mist","effects":[{"type":"粒子","preset":"毒雾","color":"绿"}]}]""");
+        WritePatch(addon, """
+            {"format":2,"operations":[{"op":"append","target":{"kind":"buff","id":"burning"},
+             "path":["affixes"],"values":[{"type":"battle_visual","visualEffect":"mist"}]}]}
+            """);
+        var buff = LoadWithAddon(addon).Repository.GetBuff("burning");
+        var hero = TestContentFactory.CreateCharacterInstance("hero", TestContentFactory.CreateCharacterDefinition("hero"));
+        var unit = new BattleUnit("hero", hero, 1, new GridPosition(1, 1));
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 1, 2, "hero", 1)));
+        Assert.Equal(new BattleAppearance(null, null, null, new BattleParticles("毒雾", "绿")),
+            BattleAppearance.Resolve(unit, true));
+        Assert.Single(unit.RemoveBuffs(_ => true));
+        Assert.Null(BattleAppearance.Resolve(unit, true));
+    }
+
+    [Fact]
+    public void BattlePresentation_RejectsMissingPreset()
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+            {"format":2,"operations":[{"op":"append","target":{"kind":"buff","id":"guarded"},
+             "path":["affixes"],"values":[{"type":"battle_visual","visualEffect":"missing"}]}]}
+            """);
+        var error = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
+        Assert.Contains("missing", error.Message);
     }
 
     [Fact]

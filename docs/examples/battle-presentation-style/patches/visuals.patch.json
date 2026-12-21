@@ -4,7 +4,28 @@
     {
       "op": "append", "target": {"kind": "talent", "id": "轻功大师"},
       "path": ["affixes"],
-      "values": [{"type": "move_afterimage", "color": "淡蓝"}]
+      "values": [
+        {"type": "move_afterimage", "color": "淡蓝"},
+        {"type": "battle_visual", "visualEffect": "示例.清风"}
+      ]
+    },
+    {
+      "op": "append", "target": {"kind": "buff", "id": "攻击强化"},
+      "path": ["affixes"],
+      "values": [{"type": "battle_visual", "visualEffect": "示例.烈阳", "priority": 10}]
+    },
+    {
+      "op": "merge", "target": {"kind": "buff", "id": "中毒"},
+      "value": {"affixes": [{"type": "battle_visual", "visualEffect": "示例.毒气", "priority": 20}]}
+    },
+    {
+      "op": "merge", "target": {"kind": "buff", "id": "恢复"},
+      "value": {"affixes": [{"type": "battle_visual", "visualEffect": "示例.回春", "priority": 15}]}
+    },
+    {
+      "op": "append", "target": {"kind": "buff", "id": "飘渺"},
+      "path": ["affixes"],
+      "values": [{"type": "battle_visual", "visualEffect": "示例.幻身"}]
     },
     {
       "op": "append", "target": {"kind": "talent", "id": "神行百变"},

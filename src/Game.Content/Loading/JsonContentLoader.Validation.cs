@@ -40,6 +40,8 @@ public sealed partial class JsonContentLoader
         ValidateProviderAffixes(repository);
         ValidateScopedBattleEffects(repository);
         ValidateBattlePresentations(repository);
+        foreach (var preset in repository.BattleVisualEffects.Values)
+            ValidateVisualPreset(preset);
         ValidateSkillBuffs(repository);
         ValidateSkillAffixes(repository);
         ValidateSpecialSkills(repository);
@@ -299,6 +301,79 @@ public sealed partial class JsonContentLoader
                 Ensure(tagIds.Add(tagId), $"Item '{item.Id}' references item tag '{tagId}' more than once.");
                 Ensure(repository.ItemTags.ContainsKey(tagId),
                     $"Item '{item.Id}' references missing item tag '{tagId}'.");
+            }
+        }
+    }
+
+    private static void ValidateVisualColor(string path, string color, bool allowOriginal = false)
+    {
+        var name = BattleVisualColors.Normalize(color);
+        if (BattleVisualColors.Palette.ContainsKey(name) && (allowOriginal || name != "原色")) return;
+        var choices = BattleVisualColors.Palette.Keys.Where(key => allowOriginal || key != "原色");
+        throw new InvalidOperationException(
+            $"{path}.color 不认识「{color}」，可用颜色有 {string.Join("、", choices.Order(StringComparer.Ordinal))}。");
+    }
+
+    private static void ValidateVisualPreset(BattleVisualEffectDefinition preset)
+    {
+        var path = $"battleVisualEffect '{preset.Id}'.effects";
+        if (preset.Effects is not { Count: > 0 })
+            throw new InvalidOperationException($"{path} 至少需要一种效果。");
+        var types = new HashSet<Type>();
+        foreach (var layer in preset.Effects)
+        {
+            if (layer is null || !types.Add(layer.GetType()))
+                throw new InvalidOperationException($"{path} 含空值或重复的效果类型。");
+            switch (layer)
+            {
+                case BattleTint tint:
+                    ValidateVisualColor(path, tint.Color);
+                    Ensure(tint.Strength is > 0 and <= 1, $"{path} 人物染色 strength 应大于 0 且不超过 1。");
+                    break;
+                case BattleOpacity alpha:
+                    Ensure(alpha.Opacity is > 0 and <= 1, $"{path} 透明 opacity 应大于 0 且不超过 1。");
+                    break;
+                case BattleGlow glow:
+                    ValidateVisualColor(path, glow.Color);
+                    Ensure(glow.Strength is > 0 and <= 1, $"{path} 呼吸发光 strength 应大于 0 且不超过 1。");
+                    Ensure(glow.Seconds is >= 0.5 and <= 10, $"{path} 呼吸发光 seconds 应为 0.5～10 秒。");
+                    break;
+                case BattleParticles particles:
+                    ValidateVisualColor(path, particles.Color);
+                    Ensure(particles.Preset is "光点上浮" or "气焰升腾" or "毒雾",
+                        $"{path} 粒子 preset 应为光点上浮、气焰升腾或毒雾。");
+                    Ensure(particles.Position is "头顶" or "身体" or "脚底",
+                        $"{path} 粒子 position 应为头顶、身体或脚底。");
+                    Ensure(particles.Density is >= 1 and <= 32, $"{path} 粒子 density 应为 1～32。");
+                    Ensure(particles.Size is >= 0.25f and <= 2, $"{path} 粒子 size 应为 0.25～2。");
+                    Ensure(particles.Opacity is > 0 and <= 1, $"{path} 粒子 opacity 应大于 0 且不超过 1。");
+                    Ensure(particles.Speed is >= 0.25f and <= 3, $"{path} 粒子 speed 应为 0.25～3。");
+                    break;
+                case BattleAura aura:
+                    ValidateVisualColor(path, aura.Color);
+                    Ensure(aura.Size is >= 0.5f and <= 1.1f, $"{path} 脚底光环 size 应为 0.5～1.1。");
+                    Ensure(aura.Opacity is > 0 and <= 1, $"{path} 脚底光环 opacity 应大于 0 且不超过 1。");
+                    Ensure(aura.Seconds is >= 1 and <= 30, $"{path} 脚底光环 seconds 应为 1～30 秒。");
+                    break;
+                case BattleMarker marker:
+                    Ensure(!string.IsNullOrWhiteSpace(marker.Icon), $"{path} 头顶标记必须填写 icon。");
+                    break;
+                case BattleVisualTrigger trigger:
+                    ValidateVisualColor(path, trigger.Color);
+                    Ensure(trigger.Seconds is >= 0.15 and <= 2, $"{path} 触发动画 seconds 应为 0.15～2 秒。");
+                    Ensure(trigger.Enter || trigger.Exit || trigger.Interval.HasValue,
+                        $"{path} 触发动画至少启用 enter、exit、interval 之一。");
+                    Ensure(trigger.Interval is null || (trigger.Interval is >= 1 and <= 60 && trigger.Interval > trigger.Seconds),
+                        $"{path} 触发动画 interval 应为 1～60 秒，且大于 seconds。");
+                    break;
+                case BattleEffectScene scene:
+                    Ensure(!string.IsNullOrWhiteSpace(scene.Scene) &&
+                        scene.Scene.Split('/').All(part => part.Length > 0 && part is not "." and not ".." &&
+                            part.All(c => char.IsLetterOrDigit(c) || c is '-' or '_')),
+                        $"{path} 自定义场景 scene 应为不带扩展名的相对路径，仅使用文字、数字、短横线、下划线和目录分隔符 /。");
+                    Ensure(scene.Position is "头顶" or "身体" or "脚底",
+                        $"{path} 自定义场景 position 应为头顶、身体或脚底。");
+                    break;
             }
         }
     }
@@ -669,7 +744,7 @@ public sealed partial class JsonContentLoader
             foreach (var affix in buff.Affixes)
             {
                 Ensure(affix is BuffLevelStatModifierAffix or StatModifierAffix or SkillBonusModifierAffix or
-                    WeaponBonusModifierAffix or SkillTargetingModifierAffix or TraitAffix or HookAffix,
+                    WeaponBonusModifierAffix or SkillTargetingModifierAffix or TraitAffix or HookAffix or BattleVisualAffix,
                     $"Buff '{buff.Id}' contains unsupported affix '{affix.GetType().Name}'.");
             }
         }
@@ -701,9 +776,7 @@ public sealed partial class JsonContentLoader
         if (affix is MoveAfterimageAffix trail)
         {
             var path = $"{ownerName}.move_afterimage";
-            if (!MoveAfterimageAffix.Palette.ContainsKey(trail.ColorName))
-                throw new InvalidOperationException(
-                    $"{path}.color 不认识「{trail.Color}」，可用颜色有 {string.Join("、", MoveAfterimageAffix.Palette.Keys.Order(StringComparer.Ordinal))}。");
+            ValidateVisualColor(path, trail.Color, allowOriginal: true);
             Ensure(trail.Count is >= 1 and <= 4, $"{path}.count 应为 1～4。");
             Ensure(trail.Opacity is > 0 and <= 1, $"{path}.opacity 应大于 0 且不超过 1。");
             Ensure(trail.Seconds is >= 0.05 and <= 0.5, $"{path}.seconds 应为 0.05～0.5 秒。");

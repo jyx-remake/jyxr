@@ -13,7 +13,8 @@ internal sealed record ContentTypeSpec(
     string PackagePropertyName,
     ContentTypeSourceKind SourceKind,
     string SourcePath,
-    string SearchPattern = "*.json")
+    string SearchPattern = "*.json",
+    bool Optional = false)
 {
     public static ContentTypeSpec FromFile(string kind, string packagePropertyName, string fileName) =>
         new(kind, packagePropertyName, ContentTypeSourceKind.File, fileName);
@@ -35,6 +36,8 @@ internal static class ContentTypeCatalog
         ContentTypeSpec[] specs =
         [
             ContentTypeSpec.FromFile("battle", "battles", "battles.json"),
+            new("battleVisualEffect", "battleVisualEffects", ContentTypeSourceKind.File,
+                "battle-visual-effects.json", Optional: true),
             ContentTypeSpec.FromFile("scopedBattleEffect", "scopedBattleEffects", "scoped-battle-effects.json"),
             ContentTypeSpec.FromFile("character", "characters", "characters.json"),
             ContentTypeSpec.FromFile("externalSkill", "externalSkills", "external-skills.json"),

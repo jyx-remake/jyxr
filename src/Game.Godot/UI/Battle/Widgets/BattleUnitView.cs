@@ -1,4 +1,6 @@
 using Game.Core.Battle;
+using Game.Core.Definitions;
+using Game.Presentation.Battle;
 using Godot;
 
 namespace Game.Godot.UI.Battle;
@@ -16,6 +18,15 @@ public partial class BattleUnitView : Node2D
 
 	private Sprite2D _sprite = null!;
 	[Export] public ShaderMaterial AfterimageMaterial { get; set; } = null!;
+	[Export] public Shader BodyShader { get; set; } = null!;
+	[Export] public PackedScene StatusParticlesScene { get; set; } = null!;
+	[Export] public PackedScene StatusRingScene { get; set; } = null!;
+	private BattleStatusEffects? _status;
+	private BattleAppearance? _appearance;
+	private ShaderMaterial? _bodyMaterial;
+	private Material? _originalMaterial;
+	private Tween? _glowTween;
+	private double _glowPeriod;
 	private readonly record struct Pose(double Time, Transform2D Transform, Texture2D Texture, Vector2 Offset);
 	private readonly List<Pose> _history = [];
 	private Sprite2D[] _afterimages = [];
@@ -74,6 +85,7 @@ public partial class BattleUnitView : Node2D
 		if (!unit.IsAlive || UnitId != unit.UnitId) StopMotion();
 		UnitId = unit.UnitId;
 		SetAnimationSet(unit.AnimationLibrary);
+		ApplyAppearance(unit.Appearance, unit.IsAlive && unit.EnhancedPresentation);
 		SetFacing(unit.Facing);
 		_portraitTexture = unit.PortraitTexture;
 
@@ -88,6 +100,73 @@ public partial class BattleUnitView : Node2D
 		_activeArrow.Visible = unit.IsActing;
 		Visible = unit.IsAlive;
 		Modulate = Colors.White;
+	}
+
+	private void ApplyAppearance(BattleAppearance? appearance, bool enabled)
+	{
+		if (!enabled)
+		{
+			_status?.Clear();
+			_status = null;
+		}
+		if (_appearance == appearance) return;
+		if (enabled)
+		{
+			_status ??= new BattleStatusEffects(this, _animationSlot, _nameLabel);
+			_status.Apply(_appearance, appearance);
+		}
+		var previous = _appearance;
+		_appearance = appearance;
+		if (previous?.Tint == appearance?.Tint && previous?.Glow == appearance?.Glow &&
+			previous?.Transparency == appearance?.Transparency) return;
+		if (appearance is null or { Tint: null, Transparency: null, Glow: null })
+		{
+			ClearBodyEffect();
+			return;
+		}
+
+		static Color LayerColor(string? name, float strength) => name is null
+			? Colors.Transparent
+			: new Color(new Color(BattleVisualColors.Palette[BattleVisualColors.Normalize(name)]), strength);
+
+		var tint = appearance.Tint;
+		var glow = appearance.Glow;
+		SetBodyEffect(LayerColor(tint?.Color, tint?.Strength ?? 0), appearance.Transparency?.Opacity ?? 1,
+			LayerColor(glow?.Color, glow?.Strength ?? 0), glow?.Seconds ?? 0);
+	}
+
+	// Only the sprite uses this material. The parent still controls attack motion and hit flashes.
+	public void SetBodyEffect(Color tint, float opacity, Color glow, double seconds)
+	{
+		if (_bodyMaterial is null)
+		{
+			_originalMaterial = _sprite.Material;
+			_bodyMaterial = new ShaderMaterial { Shader = BodyShader };
+			_sprite.Material = _bodyMaterial;
+		}
+		_bodyMaterial.SetShaderParameter("body_tint", tint);
+		_bodyMaterial.SetShaderParameter("opacity", opacity);
+		_bodyMaterial.SetShaderParameter("glow", glow);
+		// A change of tint or opacity must not restart an ongoing breathing cycle.
+		if (_glowTween is not null && _glowPeriod == seconds) return;
+		_glowPeriod = seconds;
+		_glowTween?.Kill();
+		_glowTween = null;
+		_bodyMaterial.SetShaderParameter("pulse", 0f);
+		if (seconds <= 0) return;
+		_glowTween = CreateTween().SetLoops().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+		_glowTween.TweenProperty(_bodyMaterial, "shader_parameter/pulse", 1f, seconds / 2);
+		_glowTween.TweenProperty(_bodyMaterial, "shader_parameter/pulse", 0f, seconds / 2);
+	}
+
+	public void ClearBodyEffect()
+	{
+		if (_bodyMaterial is null) return;
+		_glowTween?.Kill();
+		_glowTween = null;
+		_sprite.Material = _originalMaterial;
+		_originalMaterial = null;
+		_bodyMaterial = null;
 	}
 
 	public async void ShowSpeech(string text)
@@ -133,7 +212,8 @@ public partial class BattleUnitView : Node2D
 				Name = $"Afterimage{i + 1}", Visible = false, ZIndex = -1,
 				Centered = _sprite.Centered, TextureFilter = _animationSlot.TextureFilter,
 				Material = tint.A == 0 ? null : AfterimageMaterial,
-				SelfModulate = new Color(tint.A == 0 ? Colors.White : tint, opacity * (count - i) / count)
+				SelfModulate = new Color(tint.A == 0 ? Colors.White : tint,
+					opacity * (_appearance?.Transparency?.Opacity ?? 1) * (count - i) / count)
 			};
 			AddChild(echo);
 			_afterimages[i] = echo;
@@ -256,7 +336,14 @@ public partial class BattleUnitView : Node2D
 		_animationSlot.Modulate = _restColor;
 	}
 
-	public override void _ExitTree() => StopMotion();
+	public override void _ExitTree()
+	{
+		StopMotion();
+		_appearance = null;
+		_status?.Clear();
+		_status = null;
+		ClearBodyEffect();
+	}
 
 	public void ApplyFacing(BattleFacing facing)
 	{
