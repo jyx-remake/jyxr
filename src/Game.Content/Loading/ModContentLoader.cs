@@ -707,6 +707,7 @@ internal static class ModContentLoader
 
     private static void ValidateConfig(GameConfig config)
     {
+        JsonContentLoader.ValidateBattlePresentation(config.BattlePresentation, "gameConfig");
         JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(config.InitialStorySegmentId),
             "Game config is missing initialStorySegmentId.");
         JsonContentLoader.Ensure(config.InitialPartyCharacterIds.Count > 0,

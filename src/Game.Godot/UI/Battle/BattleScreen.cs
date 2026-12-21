@@ -367,8 +367,9 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 	internal Task PlaySkillAsync(
 		BattleUnit actingUnit,
 		SkillInstance skill,
+		GridPosition target,
 		BattleCommandResult<BattleActionResult> result) =>
-		_skillPresentationController.PlaySkillAsync(actingUnit, skill, result);
+		_skillPresentationController.PlaySkillAsync(actingUnit, skill, target, result);
 
 	private BattleUiCapabilities ResolveCapabilities(BattleInteractionState interaction) =>
 		_flowContext?.IsSurrenderRequested == true

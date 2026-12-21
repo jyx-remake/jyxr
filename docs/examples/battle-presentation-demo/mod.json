@@ -1,0 +1,8 @@
+{
+  "id": "battle-presentation-demo",
+  "name": "战斗表现试招场",
+  "version": "1.0.0",
+  "type": "addon",
+  "dependencies": ["jyxr-base"],
+  "saveImpact": "gameplay"
+}

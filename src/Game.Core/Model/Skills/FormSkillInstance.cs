@@ -21,6 +21,8 @@ public sealed class FormSkillInstance(
 	public SkillInstance Parent { get; } = parent;
 
 	public override string Id => Definition.Id;
+	public override BattlePresentationDefinition BattlePresentation =>
+	    Parent.BattlePresentation.Overlay(Definition.BattlePresentation);
 
 	public override string Name => Definition.Name;
 

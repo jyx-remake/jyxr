@@ -18,6 +18,7 @@ public interface IAffixProvider
 [JsonDerivedType(typeof(StatModifierAffix), "stat_modifier")]
 [JsonDerivedType(typeof(GrantTalentAffix), "grant_talent")]
 [JsonDerivedType(typeof(GrantModelAffix), "grant_model")]
+[JsonDerivedType(typeof(MoveAfterimageAffix), "move_afterimage")]
 [JsonDerivedType(typeof(SkillBonusModifierAffix), "skill_bonus_modifier")]
 [JsonDerivedType(typeof(WeaponBonusModifierAffix), "weapon_bonus_modifier")]
 [JsonDerivedType(typeof(LegendSkillChanceModifierAffix), "legend_skill_chance_modifier")]

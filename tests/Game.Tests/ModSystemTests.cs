@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Game.Application.Mods;
 using Game.Content.Loading;
+using Game.Core.Affix;
+using Game.Core.Definitions.Skills;
 using Game.Core.Model;
 using Game.Core.Serialization;
 
@@ -666,6 +668,85 @@ public sealed class ModSystemTests
         Assert.NotNull(config);
         Assert.NotEmpty(config.InitialPartyCharacterIds);
         Assert.False(string.IsNullOrWhiteSpace(config.InitialStorySegmentId));
+    }
+
+    [Fact]
+    public void BattlePresentation_AfterimageLoadsNamesAndDefaultsWithoutReplacingOtherAffixes()
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+            {"format":2,"operations":[
+              {"op":"append","target":{"kind":"talent","id":"battle_focus"},"path":["affixes"],
+               "values":[{"type":"move_afterimage"},{"type":"move_afterimage","color":"淡蓝色",
+                          "count":3,"seconds":0.32,"opacity":0.6,"priority":2}]}
+            ]}
+            """);
+        var repo = LoadWithAddon(addon).Repository;
+        var effects = repo.GetTalent("battle_focus").Affixes;
+        Assert.IsType<StatModifierAffix>(effects[0]);
+        Assert.Equal(new MoveAfterimageAffix(), effects[1]);
+        var trail = Assert.IsType<MoveAfterimageAffix>(effects[2]);
+        Assert.Equal(new MoveAfterimageAffix("淡蓝色", 3, 0.6f, 0.32, 2), trail);
+        Assert.Equal("淡蓝", trail.ColorName);
+        Assert.Contains("淡蓝", Game.Application.Formatters.AffixFormatter.FormatCn(trail, repo));
+    }
+
+    [Theory]
+    [InlineData("color", "\"不认识的颜色\"")]
+    [InlineData("color", "null")]
+    [InlineData("count", "0")]
+    [InlineData("count", "5")]
+    [InlineData("seconds", "0.01")]
+    [InlineData("seconds", "0.51")]
+    [InlineData("opacity", "0")]
+    [InlineData("opacity", "1.01")]
+    public void BattlePresentation_AfterimageRejectsInvalidFields(string key, string value)
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+            {"format":2,"operations":[{"op":"merge","target":{"kind":"externalSkill","id":"basic_attack"},
+             "value":{"affixes":[{"effect":{"type":"move_afterimage","KEY":VALUE}}]}}]}
+            """.Replace("KEY", key).Replace("VALUE", value));
+        var error = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
+        Assert.Contains("basic_attack", error.Message);
+        Assert.Contains($"move_afterimage.{key}", error.Message);
+        if (key == "color") Assert.Contains("青绿", error.Message);
+    }
+
+    [Fact]
+    public void BattlePresentation_LoadsGlobalAndSkillPatches()
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+            {"format":2,"operations":[
+              {"op":"merge","target":{"kind":"gameConfig"},
+               "value":{"battlePresentation":{"hit":{"recoil":6},"criticalHit":{"seconds":0.24}}}},
+              {"op":"merge","target":{"kind":"externalSkill","id":"basic_attack"},
+               "value":{"battlePresentation":{"attack":{"lunge":18},"impactMode":"targets"}}}
+            ]}
+            """);
+        var loaded = LoadWithAddon(addon);
+        Assert.Equal(new HitMotion(6), loaded.Config.BattlePresentation!.Hit);
+        Assert.Equal(new HitMotion(Seconds: 0.24), loaded.Config.BattlePresentation.CriticalHit);
+        Assert.Equal(new BattlePresentationDefinition(Attack: new(0, 18), ImpactMode: BattleImpactMode.Targets),
+            loaded.Repository.GetExternalSkill("basic_attack").BattlePresentation);
+    }
+
+    [Theory]
+    [InlineData("hit", "recoil", 37)]
+    [InlineData("criticalHit", "seconds", 0)]
+    [InlineData("hit", "flash", -1)]
+    [InlineData("attack", "lunge", 49)]
+    [InlineData("attack", "windup", 25)]
+    public void BattlePresentation_RejectsInvalidMotion(string group, string field, int number)
+    {
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+            {"format":2,"operations":[{"op":"merge","target":{"kind":"externalSkill","id":"basic_attack"},
+             "value":{"battlePresentation":{"GROUP":{"FIELD":NUMBER}}}}]}
+            """.Replace("GROUP", group).Replace("FIELD", field).Replace("NUMBER", number.ToString()));
+        var exception = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
+        Assert.Contains($"basic_attack.battlePresentation.{group}.{field}", exception.Message);
     }
 
     [Fact]

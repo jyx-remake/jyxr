@@ -1,0 +1,13 @@
+[
+  {
+    "id": "试招场_木人阵", "name": "战斗表现试招场", "background": "battle_bg/city2",
+    "requiredCharacterIds": ["主角"],
+    "participants": [
+      {"position": {"x": 4, "y": 2}, "team": 1, "facing": 1, "partyIndex": 0},
+      {"position": {"x": 5, "y": 2}, "team": 2, "facing": 0, "characterId": "木头人"},
+      {"position": {"x": 5, "y": 1}, "team": 2, "facing": 0, "characterId": "木头人"},
+      {"position": {"x": 6, "y": 2}, "team": 2, "facing": 0, "characterId": "木头人"}
+    ],
+    "randomParticipants": []
+  }
+]

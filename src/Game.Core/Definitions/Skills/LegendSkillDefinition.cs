@@ -15,6 +15,8 @@ public sealed record LegendSkillDefinition(
     int RequiredLevel = 1,
     string? Animation = null)
 {
+    public BattlePresentationDefinition? BattlePresentation { get; init; }
+
     public void Resolve(IContentRepository contentRepository)
     {
         foreach (var buff in Buffs)

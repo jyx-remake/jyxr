@@ -17,6 +17,8 @@ public sealed record FormSkillDefinition(
     IReadOnlyList<SkillBuffDefinition> Buffs,
     double Hard = 1d)
 {
+    public BattlePresentationDefinition? BattlePresentation { get; init; }
+
     public void Resolve(IContentRepository contentRepository)
     {
         foreach (var buff in Buffs)

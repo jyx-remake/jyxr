@@ -15,6 +15,16 @@ public partial class BattleUnitView : Node2D
 	private static readonly Color EnemyNameColor = Colors.Red;
 
 	private Sprite2D _sprite = null!;
+	[Export] public ShaderMaterial AfterimageMaterial { get; set; } = null!;
+	private readonly record struct Pose(double Time, Transform2D Transform, Texture2D Texture, Vector2 Offset);
+	private readonly List<Pose> _history = [];
+	private Sprite2D[] _afterimages = [];
+	private double _elapsed;
+	private double _spacing;
+	private Node2D _animationSlot = null!;
+	private Tween? _motion;
+	private Vector2 _restPosition;
+	private Color _restColor;
 	private Sprite2D _activeArrow = null!;
 	private AnimationPlayer _animationPlayer = null!;
 	private AnimationTree _animationTree = null!;
@@ -37,7 +47,9 @@ public partial class BattleUnitView : Node2D
 
 	public override void _Ready()
 	{
+		SetProcess(false);
 		_sprite = GetNode<Sprite2D>("%Sprite");
+		_animationSlot = GetNode<Node2D>("%AnimationSlot");
 		_activeArrow = GetNode<Sprite2D>("%ActiveArrow");
 		_animationPlayer = GetNode<AnimationPlayer>("%AnimationPlayer");
 		_animationTree = GetNode<AnimationTree>("%AnimationTree");
@@ -59,6 +71,7 @@ public partial class BattleUnitView : Node2D
 	{
 		ArgumentNullException.ThrowIfNull(unit);
 
+		if (!unit.IsAlive || UnitId != unit.UnitId) StopMotion();
 		UnitId = unit.UnitId;
 		SetAnimationSet(unit.AnimationLibrary);
 		SetFacing(unit.Facing);
@@ -95,25 +108,155 @@ public partial class BattleUnitView : Node2D
 
 	public void PlayIdle()
 	{
+		StopAfterimages();
 		TravelAnimation("idle");
 	}
 
 	public void PlayMoveLoop()
 	{
+		StopMotion();
 		TravelAnimation("move");
+	}
+
+	// Sample only the artwork. Each echo follows the same path with a fixed delay in game time.
+	public void StartAfterimages(int count, double seconds, float opacity, Color tint)
+	{
+		StopAfterimages();
+		if (count <= 0 || seconds <= 0) return;
+		_elapsed = 0;
+		_spacing = seconds / count;
+		_afterimages = new Sprite2D[count];
+		for (var i = count - 1; i >= 0; i--)
+		{
+			var echo = new Sprite2D
+			{
+				Name = $"Afterimage{i + 1}", Visible = false, ZIndex = -1,
+				Centered = _sprite.Centered, TextureFilter = _animationSlot.TextureFilter,
+				Material = tint.A == 0 ? null : AfterimageMaterial,
+				SelfModulate = new Color(tint.A == 0 ? Colors.White : tint, opacity * (count - i) / count)
+			};
+			AddChild(echo);
+			_afterimages[i] = echo;
+		}
+		SetProcess(true);
+	}
+
+	public void ResetAfterimages()
+	{
+		_history.Clear();
+		foreach (var echo in _afterimages) echo.Hide();
+	}
+
+	public void FadeAfterimages(double seconds)
+	{
+		foreach (var echo in _afterimages)
+			echo.CreateTween().TweenProperty(echo, "modulate:a", 0f, seconds)
+				.SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_afterimages.Length == 0 || delta <= 0 || _sprite.Texture is not { } texture) return;
+		_elapsed += delta;
+		_history.Add(new Pose(_elapsed, Transform * _animationSlot.Transform * _sprite.Transform, texture, _sprite.Offset));
+		var index = _history.Count - 1;
+		if (index == 0) return;
+		// Let the trail grow from the starting point, even for a single short step.
+		var spacing = Math.Min(_spacing, (_elapsed - _history[0].Time) / _afterimages.Length);
+		var toLocal = Transform.AffineInverse();
+		for (var i = 0; i < _afterimages.Length; i++)
+		{
+			var time = Math.Max(_history[0].Time, _elapsed - (i + 1) * spacing);
+			while (index > 0 && _history[index].Time > time) index--;
+			var pose = _history[index];
+			var next = _history[index + 1];
+			var weight = (float)((time - pose.Time) / (next.Time - pose.Time));
+			var transform = pose.Transform;
+			transform.Origin = transform.Origin.Lerp(next.Transform.Origin, weight);
+			var echo = _afterimages[i];
+			echo.Transform = toLocal * transform;
+			echo.Texture = pose.Texture;
+			echo.Offset = pose.Offset;
+			echo.Visible = true;
+		}
+		// Retain only the two bounding samples around the oldest echo and everything newer.
+		if (index > 0) _history.RemoveRange(0, index);
+	}
+
+	private void StopAfterimages()
+	{
+		if (_afterimages.Length == 0) return;
+		SetProcess(false);
+		foreach (var echo in _afterimages)
+		{
+			echo.Hide();
+			echo.QueueFree();
+		}
+		_afterimages = [];
+		_history.Clear();
 	}
 
 	public void PlayAttack(Action? completed = null)
 	{
+		StopMotion();
 		TravelAnimation("attack");
 		completed?.Invoke();
 	}
 
 	public void PlayHit(Action? completed = null)
 	{
+		StopMotion();
 		TravelAnimation("hit");
 		completed?.Invoke();
 	}
+
+	// Only move the artwork. The board owns the unit anchor, and the model owns Sprite tracks.
+	public void AnimateAttack(Vector2 direction, float windup, float lunge, double impactDelay)
+	{
+		StopMotion();
+		if (direction.IsZeroApprox() || (windup == 0 && lunge == 0)) return;
+		var tween = BeginMotion();
+		tween.TweenProperty(_animationSlot, "position", _restPosition - direction * windup, impactDelay * 0.78)
+			.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+		tween.TweenProperty(_animationSlot, "position", _restPosition + direction * lunge, impactDelay * 0.22)
+			.SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+		tween.TweenProperty(_animationSlot, "position", _restPosition, 0.18)
+			.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+	}
+
+	public void AnimateHit(Vector2 direction, float recoil, float flash, double seconds)
+	{
+		StopMotion();
+		if (recoil == 0 && flash == 0) return;
+		var tween = BeginMotion();
+		_animationSlot.Modulate = _restColor * new Color(1 + flash, 1 + flash, 1 + flash, 1);
+		tween.TweenProperty(_animationSlot, "position", _restPosition + direction * recoil, seconds * 0.28)
+			.SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+		tween.Parallel().TweenProperty(_animationSlot, "modulate", _restColor, seconds * 0.28);
+		tween.TweenProperty(_animationSlot, "position", _restPosition, seconds * 0.72)
+			.SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+	}
+
+	private Tween BeginMotion()
+	{
+		_restPosition = _animationSlot.Position;
+		_restColor = _animationSlot.Modulate;
+		_motion = CreateTween();
+		_motion.Finished += () => _motion = null;
+		return _motion;
+	}
+
+	private void StopMotion()
+	{
+		StopAfterimages();
+		if (_motion is null) return;
+		_motion.Kill();
+		_motion = null;
+		_animationSlot.Position = _restPosition;
+		_animationSlot.Modulate = _restColor;
+	}
+
+	public override void _ExitTree() => StopMotion();
 
 	public void ApplyFacing(BattleFacing facing)
 	{
@@ -130,6 +273,7 @@ public partial class BattleUnitView : Node2D
 			return;
 		}
 
+		StopMotion();
 		if (_animationPlayer.HasAnimationLibrary(LibraryKey))
 		{
 			_animationPlayer.RemoveAnimationLibrary(LibraryKey);

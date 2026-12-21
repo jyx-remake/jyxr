@@ -6,6 +6,8 @@ namespace Game.Core.Definitions.Skills;
 
 public sealed record InternalSkillDefinition
 {
+    public BattlePresentationDefinition? BattlePresentation { get; init; }
+
     public required string Id { get; init; }
 
     public required string Name { get; init; }

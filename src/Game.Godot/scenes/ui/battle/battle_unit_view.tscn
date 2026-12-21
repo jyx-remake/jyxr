@@ -7,6 +7,21 @@
 [ext_resource type="Texture2D" uid="uid://ctf1yvtn7ngc1" path="res://assets/art/ui/battle/arrow.png" id="5_arrow"]
 [ext_resource type="Texture2D" uid="uid://b3pmv2oib5y05" path="res://assets/art/ui/battle/battle_duihuakuang.png" id="6_speech_bg"]
 
+[sub_resource type="Shader" id="Shader_afterimage"]
+code = "shader_type canvas_item;
+varying vec4 tint;
+void vertex() {
+    tint = COLOR;
+}
+void fragment() {
+    vec4 sprite = texture(TEXTURE, UV);
+    float light = dot(sprite.rgb, vec3(0.299, 0.587, 0.114));
+    COLOR = vec4(mix(sprite.rgb, tint.rgb * (0.55 + light), 0.75), sprite.a * tint.a);
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_afterimage"]
+shader = SubResource("Shader_afterimage")
+
 [sub_resource type="LabelSettings" id="1_name_label"]
 font_size = 20
 font_color = Color(1, 1, 0, 1)
@@ -117,6 +132,7 @@ _data = {
 
 [node name="BattleUnitView" type="Node2D" unique_id=602343214]
 script = ExtResource("1_script")
+AfterimageMaterial = SubResource("Material_afterimage")
 
 [node name="TooltipHitArea" type="Control" parent="." unique_id=1419564428]
 unique_name_in_owner = true
@@ -305,6 +321,7 @@ autowrap_mode = 0
 horizontal_alignment = 2
 
 [node name="AnimationSlot" type="Node2D" parent="." unique_id=1248584231]
+unique_name_in_owner = true
 texture_filter = 1
 scale = Vector2(1.5, 1.5)
 

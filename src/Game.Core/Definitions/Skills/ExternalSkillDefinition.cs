@@ -7,6 +7,8 @@ namespace Game.Core.Definitions.Skills;
 
 public sealed record ExternalSkillDefinition
 {
+    public BattlePresentationDefinition? BattlePresentation { get; init; }
+
     public required string Id { get; init; }
     public required string Name { get; init; }
     public string Description { get; init; } = "";

@@ -1,0 +1,32 @@
+{
+  "format": 2,
+  "operations": [
+    {
+      "op": "append", "target": {"kind": "character", "id": "主角"},
+      "path": ["talentIds"], "values": ["轻功大师"]
+    },
+    {
+      "op": "merge", "target": {"kind": "gameConfig"},
+      "value": {"initialStorySegmentId": "试招场_开场"}
+    },
+    {
+      "op": "merge", "target": {"kind": "character", "id": "主角"},
+      "value": {
+        "stats": {"max_hp": 1500, "max_mp": 2000, "shenfa": 90},
+        "externalSkills": [
+          {"id": "野球拳", "level": 1, "maxLevel": 9},
+          {"id": "华山剑法", "level": 1, "maxLevel": 10},
+          {"id": "太极拳", "level": 1, "maxLevel": 10}
+        ]
+      }
+    },
+    {
+      "op": "merge", "target": {"kind": "externalSkill", "id": "华山剑法"},
+      "value": {"targeting": {"castSize": 3, "impactType": "plus", "impactSize": 1}}
+    },
+    {
+      "op": "merge", "target": {"kind": "externalSkill", "id": "太极拳"},
+      "value": {"targeting": {"castSize": 3, "impactType": "plus", "impactSize": 1}}
+    }
+  ]
+}

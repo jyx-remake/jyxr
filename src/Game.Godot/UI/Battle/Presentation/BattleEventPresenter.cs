@@ -1,5 +1,6 @@
 using Game.Core.Battle;
 using Game.Core.Model.Skills;
+using Game.Presentation.Battle;
 using Game.Godot.Audio;
 using GameRoot = Game.Godot.Game;
 
@@ -21,7 +22,7 @@ internal sealed class BattleEventPresenter(
             if (!schedule(message)) PresentImmediate(message);
     }
 
-    public void PresentImmediate(BattleMessage message)
+    public void PresentImmediate(BattleMessage message, BattleVisualPlan? plan = null)
     {
         var state = stateProvider();
         if (state is null) return;
@@ -50,7 +51,7 @@ internal sealed class BattleEventPresenter(
                 AppendLog($"{unitName} 的天赋【{ResolveTalentName(fact.Detail)}】发动，所有技能冷却重置。");
                 break;
             case BattleFactKind.Damaged:
-                PresentDamage(fact, unitName);
+                PresentDamage(fact, unitName, plan);
                 break;
             case BattleFactKind.BuffApplied:
                 var applied = ResolveBuffName(fact.Detail);
@@ -143,13 +144,13 @@ internal sealed class BattleEventPresenter(
         logDrawer.Append(text);
     }
 
-    private void PresentDamage(BattleFact fact, string unitName)
+    private void PresentDamage(BattleFact fact, string unitName, BattleVisualPlan? plan)
     {
         var damage = fact.Damage?.Amount ?? 0;
         var critical = damage > 0 && fact.Damage?.IsCritical == true;
         var extraStrike = string.Equals(fact.Detail, "extra_strike", StringComparison.Ordinal);
         if (damage > 0 && !string.Equals(fact.Damage?.SourceUnitId, fact.UnitId, StringComparison.Ordinal))
-            board.PlayHit(fact.UnitId);
+            board.PlayHit(fact.UnitId, plan?.Origin, plan?.HitFor(fact));
         board.PlayFloatText(
             fact.UnitId,
             damage <= 0 ? "MISS" : extraStrike ? $"多重攻击-{damage}" : critical ? $"暴击 -{damage}" : $"-{damage}",

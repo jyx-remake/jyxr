@@ -1,7 +1,10 @@
+using Game.Core.Definitions.Skills;
+
 namespace Game.Core.Model;
 
 public sealed class GameConfig
 {
+	public BattlePresentationDefinition? BattlePresentation { get; init; }
 	public string MainMenuMusic { get; init; } = "音乐.武侠回忆";
 	public string MainMenuBackground { get; init; } = "地图.桃花岛";
 	public double RoundEnemyAttackAddRatio { get; init; } = 0.1d;

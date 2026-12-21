@@ -3,6 +3,7 @@ using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 using Game.Core.Model.Skills;
+using Game.Presentation.Battle;
 using Game.Godot.Resources;
 using Game.Godot.Audio;
 using Godot;
@@ -46,7 +47,7 @@ internal sealed class BattleSkillPresentationController(
                 BattleFactKind.SkillCooldownsReset or
                 BattleFactKind.Rested or BattleFactKind.ItemUsed or
                 BattleFactKind.ActionSkipped or BattleFactKind.SkillLeveledUp or BattleFactKind.CharacterLeveledUp } fact:
-                presentation.EnqueueImpactFloat(() => eventPresenter().PresentImmediate(fact));
+                presentation.EnqueueImpactFloat(() => eventPresenter().PresentImmediate(fact, presentation.Plan));
                 return true;
             case BattleCue { Kind: BattleCueKind.FloatTextRequested } cue:
                 presentation.EnqueueImpactFloat(() => eventPresenter().PresentImmediate(cue));
@@ -58,7 +59,9 @@ internal sealed class BattleSkillPresentationController(
 
     public async Task PlayMoveAsync(BattleUnit unit, IReadOnlyList<GridPosition> path)
     {
-        await _board.PlayUnitMoveAsync(unit.Id, path, MovementMode);
+        var afterimage = GameRoot.UserSettings.Current.EnhancedBattlePresentation
+            ? unit.Character.Projection.MoveAfterimage : null;
+        await _board.PlayUnitMoveAsync(unit.Id, path, MovementMode, afterimage);
     }
 
 	public async Task PlayMoveRollbackAsync(BattleUnit unit)
@@ -70,6 +73,7 @@ internal sealed class BattleSkillPresentationController(
     public async Task PlaySkillAsync(
         BattleUnit unit,
         SkillInstance skill,
+        GridPosition target,
         BattleCommandResult<BattleActionResult> result)
     {
         var action = result.Value ?? throw new InvalidOperationException("Successful skill command has no action result.");
@@ -81,7 +85,9 @@ internal sealed class BattleSkillPresentationController(
             unit.Character.Gender,
             AssetResolver.LoadTexture(unit.Character.Portrait),
             action.SkillCast ?? BattleSkillCastInfo.Create(skill, skill),
-            action.ImpactedPositions);
+            BattleVisualPlan.Create(unit.Id, _board.PresentedUnitPositions.GetValueOrDefault(unit.Id, unit.Position),
+                target, action, _board.PresentedUnitPositions, GameRoot.Config.BattlePresentation,
+                GameRoot.UserSettings.Current.EnhancedBattlePresentation));
         var presentationTask = _active.RunAsync();
         eventPresenter().AppendMessages(result.Messages);
         try { await presentationTask; }
@@ -112,13 +118,14 @@ internal sealed class BattleSkillPresentationController(
         CharacterGender gender,
         Texture2D? portrait,
         BattleSkillCastInfo skillCast,
-        IReadOnlyList<GridPosition> impacts)
+        BattleVisualPlan plan)
     {
         private readonly List<Action> _skillNameActions = [];
         private readonly List<Action> _impactActions = [];
         private readonly List<Action> _impactFloatActions = [];
         public string ActingUnitId { get; } = actingUnitId;
         public BattleSkillCastInfo SkillCast { get; } = skillCast;
+        public BattleVisualPlan Plan { get; } = plan;
         public void EnqueueSkillName(Action action) => _skillNameActions.Add(action);
         public void EnqueueImpact(Action action) => _impactActions.Add(action);
         public void EnqueueImpactFloat(Action action) => _impactFloatActions.Add(action);
@@ -131,12 +138,12 @@ internal sealed class BattleSkillPresentationController(
                 if (!string.IsNullOrWhiteSpace(SkillCast.ScreenEffectAnimationId))
                     await controller.ShowLegendOverlayAsync(actingUnitName, portrait, SkillCast);
             }
-            controller._board.PlayAttack(ActingUnitId);
+            controller._board.PlayAttack(Plan, SkillImpactDelay);
             await controller.WaitAsync(SkillNameDelay);
             Flush(_skillNameActions);
             await controller.WaitAsync(SkillImpactDelay - SkillNameDelay);
             if (!string.IsNullOrWhiteSpace(SkillCast.AudioId)) AudioManager.Instance.PlaySfx(SkillCast.AudioId);
-            var impactTask = controller._board.PlaySkillImpactAsync(impacts, SkillCast.ImpactAnimationId);
+            var impactTask = controller._board.PlaySkillImpactAsync(Plan.Impacts, SkillCast.ImpactAnimationId);
             Flush(_impactActions);
             await controller.WaitAsync(ImpactFloatDelay);
             Flush(_impactFloatActions);

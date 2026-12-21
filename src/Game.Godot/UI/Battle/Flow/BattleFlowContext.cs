@@ -135,7 +135,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			return false;
 		}
 
-		await _screen.PlaySkillAsync(actingUnit, skill, result);
+		await _screen.PlaySkillAsync(actingUnit, skill, target, result);
 		return true;
 	}
 

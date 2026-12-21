@@ -1,0 +1,8 @@
+{
+  "id": "battle-presentation-style",
+  "name": "战斗表现增强示例",
+  "version": "1.0.0",
+  "type": "addon",
+  "dependencies": ["jyxr-base"],
+  "saveImpact": "none"
+}

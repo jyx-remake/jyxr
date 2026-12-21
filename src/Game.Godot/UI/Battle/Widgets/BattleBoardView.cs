@@ -1,4 +1,7 @@
+using Game.Core.Affix;
 using Game.Core.Battle;
+using Game.Core.Definitions.Skills;
+using Game.Presentation.Battle;
 using Game.Core.Model;
 using Game.Godot.Resources;
 using Godot;
@@ -153,7 +156,8 @@ public partial class BattleBoardView : Control
 	public async Task PlayUnitMoveAsync(
 		string unitId,
 		IReadOnlyList<GridPosition> path,
-		BattleMovementPresentationMode mode)
+		BattleMovementPresentationMode mode,
+		MoveAfterimageAffix? afterimage = null)
 	{
 		if (!_unitViews.TryGetValue(unitId, out var unitView) || path.Count == 0)
 		{
@@ -161,6 +165,13 @@ public partial class BattleBoardView : Control
 		}
 
 		unitView.PlayMoveLoop();
+		if (afterimage is not null && mode == BattleMovementPresentationMode.Step)
+		{
+			var tint = afterimage.ColorName == "原色"
+				? Colors.Transparent : new Color(MoveAfterimageAffix.Palette[afterimage.ColorName]);
+			unitView.StartAfterimages(afterimage.Count, afterimage.Seconds, afterimage.Opacity, tint);
+		}
+		var previousDirection = Vector2.Zero;
 		foreach (var position in mode == BattleMovementPresentationMode.Instant ? [path[^1]] : path)
 		{
 			var targetPosition = ResolveUnitAnchor(position);
@@ -180,9 +191,17 @@ public partial class BattleBoardView : Control
 				break;
 			}
 
+			var direction = unitView.Position.DirectionTo(targetPosition);
+			if (afterimage is not null && previousDirection != Vector2.Zero && !direction.IsEqualApprox(previousDirection))
+			{
+				unitView.ResetAfterimages();
+			}
+			previousDirection = direction;
 			var midpoint = unitView.Position.Lerp(targetPosition, 0.5f);
 			await TweenUnitPositionAsync(unitView, midpoint, StepMoveDurationSeconds * 0.5d);
 			SetPresentedUnitPosition(unitId, position);
+			if (afterimage is not null && position == path[^1])
+				unitView.FadeAfterimages(StepMoveDurationSeconds * 0.5d);
 			await TweenUnitPositionAsync(unitView, targetPosition, StepMoveDurationSeconds * 0.5d);
 		}
 
@@ -209,23 +228,27 @@ public partial class BattleBoardView : Control
 		UnitPresentationPositionChanged?.Invoke();
 	}
 
-	public void PlayAttack(string actingUnitId)
+	internal void PlayAttack(BattleVisualPlan plan, double impactDelay)
 	{
-		ArgumentException.ThrowIfNullOrWhiteSpace(actingUnitId);
-
-		if (_unitViews.TryGetValue(actingUnitId, out var actingView))
+		if (_unitViews.TryGetValue(plan.CasterId, out var actingView))
 		{
 			actingView.PlayAttack();
+			if (plan.Attack is { } motion)
+				actingView.AnimateAttack(ResolveUnitAnchor(plan.Origin).DirectionTo(ResolveUnitAnchor(plan.Aim)),
+					motion.Windup, motion.Lunge, impactDelay);
 		}
 	}
 
-	public void PlayHit(string unitId)
+	internal void PlayHit(string unitId, GridPosition? origin, HitMotion? motion)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(unitId);
 
 		if (_unitViews.TryGetValue(unitId, out var unitView))
 		{
 			unitView.PlayHit();
+			if (motion is not null && origin is { } source)
+				unitView.AnimateHit(ResolveUnitAnchor(source).DirectionTo(unitView.Position),
+					motion.Recoil, motion.Flash, motion.Seconds);
 		}
 	}
 

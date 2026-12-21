@@ -1,3 +1,4 @@
+using Game.Core.Definitions.Skills;
 using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
@@ -12,6 +13,8 @@ public sealed record BattleSkillCastInfo(
     string? ScreenEffectAnimationId,
     string? AudioId)
 {
+    public BattlePresentationDefinition Presentation { get; init; } = BattlePresentationDefinition.None;
+
     public static BattleSkillCastInfo Create(SkillInstance baseSkill, SkillInstance resolvedSkill)
     {
         ArgumentNullException.ThrowIfNull(baseSkill);
@@ -25,6 +28,6 @@ public sealed record BattleSkillCastInfo(
             resolvedSkill is LegendSkillInstance,
             resolvedSkill.Animation,
             resolvedSkill is LegendSkillInstance legendSkill ? legendSkill.ScreenEffectAnimation : null,
-            resolvedSkill.Audio);
+            resolvedSkill.Audio) { Presentation = resolvedSkill.BattlePresentation };
     }
 }

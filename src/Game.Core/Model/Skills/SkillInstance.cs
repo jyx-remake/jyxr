@@ -26,6 +26,7 @@ public abstract class SkillInstance(CharacterInstance owner)
     public virtual string Description => string.Empty;
     public virtual string Icon => string.Empty;
     public abstract string Animation { get; }
+    public virtual BattlePresentationDefinition BattlePresentation => BattlePresentationDefinition.None;
     public abstract string Audio { get; }
     public virtual int Level
     {

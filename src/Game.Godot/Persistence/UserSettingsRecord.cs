@@ -21,6 +21,7 @@ public sealed record UserSettingsRecord(
 	public const int CurrentVersion = 9;
 
 	public bool HideBattleHudDuringAutomatedTurns { get; init; } = true;
+	public bool EnhancedBattlePresentation { get; init; } = true;
 
 	public static UserSettingsRecord Default { get; } = new(
 		CurrentVersion,

@@ -1,0 +1,39 @@
+{
+  "format": 2,
+  "operations": [
+    {
+      "op": "append", "target": {"kind": "talent", "id": "轻功大师"},
+      "path": ["affixes"],
+      "values": [{"type": "move_afterimage", "color": "淡蓝"}]
+    },
+    {
+      "op": "append", "target": {"kind": "talent", "id": "神行百变"},
+      "path": ["affixes"],
+      "values": [{"type": "move_afterimage", "color": "青绿", "count": 3, "seconds": 0.33, "priority": 10}]
+    },
+    {
+      "op": "merge", "target": {"kind": "gameConfig"},
+      "value": {"battlePresentation": {
+        "hit": {"recoil": 7, "flash": 0.45, "seconds": 0.18},
+        "criticalHit": {"recoil": 16, "flash": 0.9, "seconds": 0.24},
+        "attack": {"windup": 5, "lunge": 16}
+      }}
+    },
+    {
+      "op": "merge", "target": {"kind": "externalSkill", "id": "野球拳"},
+      "value": {"battlePresentation": {"attack": {"windup": 8, "lunge": 24}, "impactMode": "cells"}}
+    },
+    {
+      "op": "merge", "target": {"kind": "externalSkill", "id": "华山剑法"},
+      "value": {"battlePresentation": {"impactMode": "cells"}}
+    },
+    {
+      "op": "merge", "target": {"kind": "externalSkill", "id": "太极拳"},
+      "value": {"battlePresentation": {"impactMode": "center"}}
+    },
+    {
+      "op": "merge", "target": {"kind": "specialSkill", "id": "打鸡血"},
+      "value": {"battlePresentation": {"attack": {}, "impactMode": "caster"}}
+    }
+  ]
+}

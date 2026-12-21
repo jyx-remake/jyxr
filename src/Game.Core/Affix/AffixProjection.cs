@@ -89,14 +89,17 @@ public sealed class CharacterProjection
     public CharacterProjection(
         AffixProjection affixes,
         IReadOnlySet<TalentDefinition> effectiveTalents,
-        string? resolvedModelId)
+        string? resolvedModelId,
+        MoveAfterimageAffix? moveAfterimage = null)
     {
         Affixes = affixes;
         EffectiveTalents = effectiveTalents;
         ResolvedModelId = resolvedModelId;
+        MoveAfterimage = moveAfterimage;
     }
 
     public AffixProjection Affixes { get; }
     public IReadOnlySet<TalentDefinition> EffectiveTalents { get; }
     public string? ResolvedModelId { get; }
+    public MoveAfterimageAffix? MoveAfterimage { get; }
 }

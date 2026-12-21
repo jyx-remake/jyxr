@@ -31,7 +31,12 @@ public static class AffixProjectionBuilder
             .ThenByDescending(static item => item.index)
             .Select(static item => item.affix.ModelId)
             .FirstOrDefault();
-        return new CharacterProjection(Build(entries), resolved.EffectiveTalents, selectedModel);
+        // As with model overrides, later active sources win ties. Never stack trails.
+        MoveAfterimageAffix? trail = null;
+        foreach (var affix in resolved.Affixes)
+            if (affix is MoveAfterimageAffix candidate && (trail is null || candidate.Priority >= trail.Priority))
+                trail = candidate;
+        return new CharacterProjection(Build(entries), resolved.EffectiveTalents, selectedModel, trail);
     }
 
     public static AffixProjection Build(IEnumerable<ActiveAffixEntry> sourceEntries)

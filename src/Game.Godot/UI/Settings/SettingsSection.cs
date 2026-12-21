@@ -23,6 +23,7 @@ public partial class SettingsSection : Control
 	];
 
 	private CheckBox _showBattleBoardCheckBox = null!;
+	private CheckBox _enhancedBattlePresentation = null!;
 	private CheckBox _showBattleHpCheckBox = null!;
 	private CheckBox _autoSaveCheckBox = null!;
 	private CheckBox _largeMapMovementAnimationCheckBox = null!;
@@ -42,6 +43,7 @@ public partial class SettingsSection : Control
 	public override void _Ready()
 	{
 		_showBattleBoardCheckBox = GetNode<CheckBox>("%ShowBattleBoardCheckBox");
+		_enhancedBattlePresentation = GetNode<CheckBox>("%EnhancedBattlePresentation");
 		_showBattleHpCheckBox = GetNode<CheckBox>("%ShowBattleHpCheckBox");
 		_autoSaveCheckBox = GetNode<CheckBox>("%AutoSaveCheckBox");
 		_largeMapMovementAnimationCheckBox = GetNode<CheckBox>("%LargeMapMovementAnimationCheckBox");
@@ -58,6 +60,7 @@ public partial class SettingsSection : Control
 		_sfxCheckBox = GetNode<CheckBox>("%SfxCheckBox");
 
 		_showBattleBoardCheckBox.Toggled += _ => UpdateSettings("战斗棋盘显示");
+		_enhancedBattlePresentation.Toggled += _ => UpdateSettings("增强战斗表现");
 		_showBattleHpCheckBox.Toggled += _ => UpdateSettings("战斗血条显示");
 		_autoSaveCheckBox.Toggled += _ => UpdateSettings("自动存档");
 		_largeMapMovementAnimationCheckBox.Toggled += _ => UpdateSettings("大地图移动动画");
@@ -112,6 +115,7 @@ public partial class SettingsSection : Control
 	private void ApplySettingsToControls(UserSettingsRecord settings)
 	{
 		_showBattleBoardCheckBox.SetPressedNoSignal(settings.ShowBattleBoard);
+		_enhancedBattlePresentation.SetPressedNoSignal(settings.EnhancedBattlePresentation);
 		_showBattleHpCheckBox.SetPressedNoSignal(settings.ShowBattleHp);
 		_autoSaveCheckBox.SetPressedNoSignal(settings.AutoSave);
 		_largeMapMovementAnimationCheckBox.SetPressedNoSignal(settings.LargeMapMovementAnimationEnabled);
@@ -142,6 +146,7 @@ public partial class SettingsSection : Control
 			SfxEnabled = _sfxCheckBox.ButtonPressed,
 			DialogueTypewriterEnabled = _typewriterDialogCheckBox.ButtonPressed,
 			ShowBattleBoard = _showBattleBoardCheckBox.ButtonPressed,
+			EnhancedBattlePresentation = _enhancedBattlePresentation.ButtonPressed,
 			LargeMapMovementAnimationEnabled = _largeMapMovementAnimationCheckBox.ButtonPressed,
 			ScreenAspectMode = OptionButtonBinder.ReadSelectedEnum(_screenAspectOptionButton, ScreenAspectMode.Unlimited),
 			WindowDisplayMode = OptionButtonBinder.ReadSelectedEnum(_windowDisplayOptionButton, WindowDisplayMode.Windowed),

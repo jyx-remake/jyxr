@@ -20,6 +20,8 @@ public sealed class ExternalSkillInstance(
     public ExternalSkillDefinition Definition { get; } = definition ?? throw new ArgumentNullException(nameof(definition));
 
     public override string Id => Definition.Id;
+    public override BattlePresentationDefinition BattlePresentation =>
+        (Definition.BattlePresentation ?? base.BattlePresentation).Overlay(CurrentLevelOverride?.BattlePresentation);
     public override string Name => Definition.Name;
     public override string Description => Definition.Description;
     public override string Icon => Definition.Icon;

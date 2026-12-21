@@ -5,4 +5,7 @@ public sealed record ExternalSkillLevelDefinition(
     SkillTargetingDefinition? Targeting = null,
     double? PowerOverride = null,
     string? Animation = null,
-    int? Cooldown = null);
+    int? Cooldown = null)
+{
+    public BattlePresentationDefinition? BattlePresentation { get; init; }
+}

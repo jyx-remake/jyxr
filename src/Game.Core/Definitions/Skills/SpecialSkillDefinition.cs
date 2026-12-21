@@ -24,6 +24,8 @@ public sealed record SpecialSkillDefinition(
     IReadOnlyList<SkillBuffDefinition> Buffs,
     IReadOnlyList<BattleEffectDefinition>? Effects = null)
 {
+    public BattlePresentationDefinition? BattlePresentation { get; init; }
+
     public void Resolve(IContentRepository contentRepository)
     {
         foreach (var buff in Buffs)

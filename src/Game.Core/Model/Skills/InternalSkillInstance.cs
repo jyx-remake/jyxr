@@ -17,6 +17,8 @@ public sealed class InternalSkillInstance(
     public InternalSkillDefinition Definition { get; } = definition ?? throw new ArgumentNullException(nameof(definition));
 
     public override string Id => Definition.Id;
+    public override BattlePresentationDefinition BattlePresentation =>
+        Definition.BattlePresentation ?? base.BattlePresentation;
 
     public override string Name => Definition.Name;
 

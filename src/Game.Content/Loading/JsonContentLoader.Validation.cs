@@ -37,8 +37,9 @@ public sealed partial class JsonContentLoader
         ValidateMediaReferences(repository);
         ValidateCharacters(repository);
         ValidateBattles(repository);
-        ValidateBattleHookAffixes(repository);
+        ValidateProviderAffixes(repository);
         ValidateScopedBattleEffects(repository);
+        ValidateBattlePresentations(repository);
         ValidateSkillBuffs(repository);
         ValidateSkillAffixes(repository);
         ValidateSpecialSkills(repository);
@@ -300,6 +301,48 @@ public sealed partial class JsonContentLoader
                     $"Item '{item.Id}' references missing item tag '{tagId}'.");
             }
         }
+    }
+
+    private static void ValidateBattlePresentations(InMemoryContentRepository repository)
+    {
+        foreach (var skill in repository.ExternalSkills.Values)
+        {
+            ValidateBattlePresentation(skill.BattlePresentation, skill.Id);
+            foreach (var level in skill.RawLevelOverrides)
+                ValidateBattlePresentation(level.BattlePresentation, $"{skill.Id} level {level.Level}");
+        }
+        foreach (var skill in repository.InternalSkills.Values)
+            ValidateBattlePresentation(skill.BattlePresentation, skill.Id);
+        foreach (var form in repository.ExternalSkills.Values.SelectMany(s => s.FormSkills)
+            .Concat(repository.InternalSkills.Values.SelectMany(s => s.FormSkills)))
+            ValidateBattlePresentation(form.BattlePresentation, form.Id);
+        foreach (var skill in repository.SpecialSkills.Values)
+            ValidateBattlePresentation(skill.BattlePresentation, skill.Id);
+        foreach (var skill in repository.LegendSkills)
+            ValidateBattlePresentation(skill.BattlePresentation, skill.Id);
+    }
+
+    internal static void ValidateBattlePresentation(BattlePresentationDefinition? value, string owner)
+    {
+        if (value is null) return;
+        void Range(string field, double number, double min, double max) =>
+            Ensure(number >= min && number <= max, $"{owner}.battlePresentation.{field} must be in [{min}, {max}].");
+        void ValidateHit(string field, HitMotion? motion)
+        {
+            if (motion is null) return;
+            Range($"{field}.recoil", motion.Recoil, 0, 36);
+            Range($"{field}.flash", motion.Flash, 0, 1);
+            Range($"{field}.seconds", motion.Seconds, 0.05, 0.5);
+        }
+        ValidateHit("hit", value.Hit);
+        ValidateHit("criticalHit", value.CriticalHit);
+        if (value.Attack is { } attack)
+        {
+            Range("attack.windup", attack.Windup, 0, 24);
+            Range("attack.lunge", attack.Lunge, 0, 48);
+        }
+        if (value.ImpactMode is { } mode)
+            Ensure(Enum.IsDefined(mode), $"{owner}.battlePresentation.impactMode is invalid.");
     }
 
     private static void ValidateSkillBuffs(InMemoryContentRepository repository)
@@ -608,21 +651,21 @@ public sealed partial class JsonContentLoader
         Ensure(affix.Effect is not null, $"{ownerName} has skill affix without effect.");
         Ensure(affix.Effect is not BuffLevelStatModifierAffix,
             $"{ownerName} cannot contain a buff-level modifier.");
-        ValidateBattleHookAffix(affix.Effect!, ownerName, repository);
+        ValidateProviderAffix(affix.Effect!, ownerName, repository);
     }
 
-    private static void ValidateBattleHookAffixes(InMemoryContentRepository repository)
+    private static void ValidateProviderAffixes(InMemoryContentRepository repository)
     {
         foreach (var talent in repository.Talents.Values)
         {
-            ValidateBattleHookAffixes(talent.Affixes, repository, $"Talent '{talent.Id}'");
+            ValidateProviderAffixes(talent.Affixes, repository, $"Talent '{talent.Id}'");
             Ensure(talent.Affixes.All(static affix => affix is not BuffLevelStatModifierAffix),
                 $"Talent '{talent.Id}' cannot contain a buff-level modifier.");
         }
 
         foreach (var buff in repository.Buffs.Values)
         {
-            ValidateBattleHookAffixes(buff.Affixes, repository, $"Buff '{buff.Id}'");
+            ValidateProviderAffixes(buff.Affixes, repository, $"Buff '{buff.Id}'");
             foreach (var affix in buff.Affixes)
             {
                 Ensure(affix is BuffLevelStatModifierAffix or StatModifierAffix or SkillBonusModifierAffix or
@@ -633,28 +676,39 @@ public sealed partial class JsonContentLoader
 
         foreach (var equipment in repository.Equipments.Values)
         {
-            ValidateBattleHookAffixes(equipment.Affixes, repository, $"Equipment '{equipment.Id}'");
+            ValidateProviderAffixes(equipment.Affixes, repository, $"Equipment '{equipment.Id}'");
             Ensure(equipment.Affixes.All(static affix => affix is not BuffLevelStatModifierAffix),
                 $"Equipment '{equipment.Id}' cannot contain a buff-level modifier.");
         }
     }
 
-    private static void ValidateBattleHookAffixes(
+    private static void ValidateProviderAffixes(
         IEnumerable<AffixDefinition> affixes,
         InMemoryContentRepository repository,
         string ownerName)
     {
         foreach (var affix in affixes)
         {
-            ValidateBattleHookAffix(affix, ownerName, repository);
+            ValidateProviderAffix(affix, ownerName, repository);
         }
     }
 
-    private static void ValidateBattleHookAffix(
+    private static void ValidateProviderAffix(
         AffixDefinition affix,
         string ownerName,
         InMemoryContentRepository? repository = null)
     {
+        if (affix is MoveAfterimageAffix trail)
+        {
+            var path = $"{ownerName}.move_afterimage";
+            if (!MoveAfterimageAffix.Palette.ContainsKey(trail.ColorName))
+                throw new InvalidOperationException(
+                    $"{path}.color 不认识「{trail.Color}」，可用颜色有 {string.Join("、", MoveAfterimageAffix.Palette.Keys.Order(StringComparer.Ordinal))}。");
+            Ensure(trail.Count is >= 1 and <= 4, $"{path}.count 应为 1～4。");
+            Ensure(trail.Opacity is > 0 and <= 1, $"{path}.opacity 应大于 0 且不超过 1。");
+            Ensure(trail.Seconds is >= 0.05 and <= 0.5, $"{path}.seconds 应为 0.05～0.5 秒。");
+            return;
+        }
         if (affix is not HookAffix hook)
         {
             return;
@@ -1234,7 +1288,7 @@ public sealed partial class JsonContentLoader
                 {
                     Ensure(hook.Effects.All(static effect => effect is not GrantScopedBattleEffectDefinition),
                         $"Scoped battle effect '{definition.Id}' cannot recursively grant scoped effects.");
-                    ValidateBattleHookAffix(hook, $"Scoped battle effect '{definition.Id}'", repository);
+                    ValidateProviderAffix(hook, $"Scoped battle effect '{definition.Id}'", repository);
                 }
             }
         }
