@@ -80,6 +80,10 @@ Android 启动器提供“导入 ZIP”，通过系统文件选择器选择压�
 
 已有角色、物品、地图等 JSON 定义出现同 ID 完整定义时会中止加载。新增内容写入对应普通数据文件，修改已有 JSON 定义使用补丁。剧情使用下文的按段替换规则。
 
+## 江湖簿任务
+
+可选目录 `data/quests/**/*.json` 接受单个任务或任务数组。新增定义使用全局唯一的任务 ID。修改已装配的任务使用 `quest` 补丁目标。详见[任务定义和剧情示例](quests.md)。
+
 ## Map 数据目录
 
 Map 定义使用 `data/maps/**/*.json` 目录协议，不读取旧的 `data/maps.json`。主 MOD 必须提供 `data/maps` 目录，目录可以为空；addon 可以省略该目录。
@@ -150,7 +154,7 @@ data/maps/sects/wudang.json
 }
 ```
 
-支持以下目标：`battle`、`scopedBattleEffect`、`character`、`externalSkill`、`gameTip`、`growTemplate`、`internalSkill`、`legendSkill`、`map`、`worldTrigger`、`resource`、`sect`、`shop`、`specialSkill`、`item`、`itemTag`、`equipmentRandomAffixTable`、`buff`、`talent`、`tower` 和 `gameConfig`。
+支持以下目标：`battle`、`scopedBattleEffect`、`character`、`externalSkill`、`gameTip`、`growTemplate`、`internalSkill`、`legendSkill`、`map`、`quest`、`worldTrigger`、`resource`、`sect`、`shop`、`specialSkill`、`item`、`itemTag`、`equipmentRandomAffixTable`、`buff`、`talent`、`tower` 和 `gameConfig`。
 
 普通目标必须提供稳定 `id`，`gameConfig` 不提供 ID。
 

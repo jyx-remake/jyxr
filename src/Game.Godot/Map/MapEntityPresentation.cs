@@ -59,6 +59,8 @@ internal static class MapEntityPresentation
 			? location.Event.Description
 			: location.Location.Description ?? string.Empty;
 		var consumedTimeSlots = Game.MapService.PreviewInteractionConsumedTimeSlots(location);
+		if (Game.Session.Quests.Marks(location.MapId, location.Location, location.Event))
+			description = $"[color=#ffde78]◆ 江湖簿 · 追踪去处[/color]\n{description}";
 		if (consumedTimeSlots <= 0)
 		{
 			return description;

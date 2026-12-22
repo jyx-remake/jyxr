@@ -49,7 +49,7 @@ public partial class LargeMapMarker : Control
 			return;
 		}
 
-		_nameLabel.Text = MapEntityPresentation.ResolveLocationName(location.Location);
+		RefreshQuestMarker();
 		_notice.Visible = location.Event?.RepeatMode == RepeatMode.Once;
 		var avatar = MapEntityPresentation.ResolveAvatar(
 			DefaultTexture,
@@ -59,5 +59,14 @@ public partial class LargeMapMarker : Control
 		_avatar.Visible = !avatar.UseOverflow;
 		_overflowAvatar.Texture = avatar.UseOverflow ? avatar.Texture : null;
 		_overflowAvatar.Visible = avatar.UseOverflow;
+	}
+
+	internal void RefreshQuestMarker()
+	{
+		if (Location is not { } location || !IsInsideTree()) return;
+		var marked = Game.Session.Quests.Marks(location.MapId, location.Location, location.Event);
+		_nameLabel.Text = (marked ? "◆ " : "") + MapEntityPresentation.ResolveLocationName(location.Location);
+		if (marked) _nameLabel.AddThemeColorOverride("font_color", new Color("ffde78"));
+		else _nameLabel.RemoveThemeColorOverride("font_color");
 	}
 }

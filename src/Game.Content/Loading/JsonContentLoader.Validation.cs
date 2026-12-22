@@ -49,6 +49,7 @@ public sealed partial class JsonContentLoader
         ValidateWorldTriggers(repository);
         ValidateMaps(repository);
         ValidateTowers(repository);
+        ValidateQuests(repository);
         ValidateStoryContent(repository);
     }
 
@@ -1455,6 +1456,7 @@ public sealed partial class JsonContentLoader
                     break;
                 case CommandStep command:
                     ValidateStoryMediaCommand(command.Call, repository, ownerName);
+                    ValidateQuestCommand(repository, command.Call, ownerName);
                     ValidateMapCommandReference(repository, command.Call, ownerName);
                     break;
                 case JumpStep jump:
@@ -1603,6 +1605,7 @@ public sealed partial class JsonContentLoader
         string owner)
     {
         ValidateMapCommandReference(repository, action, owner);
+        ValidateQuestCommand(repository, action, owner);
         if (IsMapCommand(action.Root.Name))
         {
             return;

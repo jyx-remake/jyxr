@@ -24,6 +24,7 @@ public sealed partial class JsonContentLoader
             LegendSkills = package.LegendSkills.ToList(),
             Maps = IndexById(package.Maps, "Map"),
             WorldTriggers = package.WorldTriggers.ToList(),
+            Quests = IndexById(package.Quests, "Quest"),
             Resources = IndexById(package.Resources, "Resource"),
             Sects = IndexOrderedById(package.Sects, "Sect"),
             Shops = IndexById(package.Shops, "Shop"),

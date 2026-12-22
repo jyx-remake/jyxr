@@ -54,12 +54,19 @@ public partial class MapEntityButton : Button
 			return;
 		}
 
-		_nameLabel.SetContent(MapEntityPresentation.ResolveLocationName(location.Location));
+		RefreshQuestMarker();
 		_notice.Visible = location.Event?.RepeatMode == RepeatMode.Once;
 		_avatar.Texture = MapEntityPresentation.ResolveAvatar(
 			DefaultTexture,
 			location.Location,
 			location.Event).Texture;
+	}
+
+	internal void RefreshQuestMarker()
+	{
+		if (_location is not { } location || !IsInsideTree()) return;
+		var marked = Game.Session.Quests.Marks(location.MapId, location.Location, location.Event);
+		_nameLabel.SetContent((marked ? "[color=#ffde78]◆[/color] " : "") + MapEntityPresentation.ResolveLocationName(location.Location));
 	}
 
 	private void OnPressed()

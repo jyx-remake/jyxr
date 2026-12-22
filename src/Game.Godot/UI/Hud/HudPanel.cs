@@ -21,6 +21,11 @@ public partial class HudPanel : Control
 	private JyButton _backpackButton = null!;
 	private JyButton _logButton = null!;
 	private JyButton _systemButton = null!;
+	private VBoxContainer _tracker = null!, _tracked = null!;
+	private ScrollContainer _trackerScroll = null!;
+	private Button _fold = null!;
+	private IReadOnlyCollection<QuestEntry>? _displayed;
+	private bool _folded;
 
 	public override void _Ready()
 	{
@@ -35,6 +40,15 @@ public partial class HudPanel : Control
 		_backpackButton = GetNode<JyButton>("%BackpackButton");
 		_logButton = GetNode<JyButton>("%LogButton");
 		_systemButton = GetNode<JyButton>("%SystemButton");
+		_tracker = GetNode<VBoxContainer>("%QuestTracker");
+		_tracked = GetNode<VBoxContainer>("%TrackedQuests");
+		_trackerScroll = GetNode<ScrollContainer>("%TrackerScroll");
+		_fold = GetNode<Button>("%FoldQuests");
+		_fold.Pressed += () =>
+		{
+			_folded = !_folded;
+			UpdateFold();
+		};
 
 		_heroButton.Pressed += OnHeroButtonPressed;
 		_teamButton.Pressed += OnTeamButtonPressed;
@@ -56,6 +70,47 @@ public partial class HudPanel : Control
 		_goldLabel.Text = Game.Profile.Yuanbao.ToString();
 		_runInfo.TooltipText = BuildAdventureInfoTooltip(Game.State.Adventure);
 		_heroBox.SetAvatarTexture(ResolveHeroPortrait());
+		RefreshTracker();
+	}
+
+	private void UpdateFold()
+	{
+		_trackerScroll.Visible = !_folded;
+		_fold.Text = $"江湖诸事  ·  {_tracked.GetChildCount()}     {(_folded ? "展开" : "收起")}";
+	}
+
+	private void RefreshTracker()
+	{
+		var entries = Game.Session.Quests.Entries;
+		if (ReferenceEquals(_displayed, entries)) return;
+		_displayed = entries;
+		foreach (var child in _tracked.GetChildren())
+		{
+			_tracked.RemoveChild(child);
+			child.QueueFree();
+		}
+		foreach (var entry in entries.Where(e => e.Tracked).OrderBy(e => e.Category))
+		{
+			var due = entry.Deadline is null ? "" : "\n" + ClockFormatter.FormatDateTimeCn(ClockState.Restore(entry.Deadline));
+			var button = new Button
+			{
+				Text = $"◆ {entry.Title}  {entry.Progress}\n{entry.Text}{due}", TooltipText = entry.Text + due,
+				Alignment = HorizontalAlignment.Left, ClipText = true, CustomMinimumSize = new Vector2(0, 100),
+				MouseDefaultCursorShape = CursorShape.PointingHand,
+			};
+			button.AddThemeFontSizeOverride("font_size", 22);
+			button.AddThemeColorOverride("font_color", new Color("fff0c7"));
+			button.AddThemeStyleboxOverride("normal", new StyleBoxFlat { BgColor = new Color("211e19dc"), ContentMarginLeft = 12 });
+			button.Pressed += () =>
+			{
+				if (UIRoot.Instance.ShowGameLogPanel() is JournalPanel book) book.Open(entry.Category, entry.Id);
+			};
+			_tracked.AddChild(button);
+		}
+		int count = _tracked.GetChildCount();
+		_tracker.Visible = count > 0;
+		_trackerScroll.CustomMinimumSize = new Vector2(0, Math.Min(3, count) * 104);
+		UpdateFold();
 	}
 
 	private void OnHeroButtonPressed() => UIRoot.Instance.ShowHeroPanel();

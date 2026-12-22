@@ -150,6 +150,8 @@ public sealed record JournalChangedEvent : ISessionEvent;
 
 public sealed record StoryStateChangedEvent : ISessionEvent;
 
+public sealed record QuestBookChangedEvent : ISessionEvent;
+
 public sealed record SaveLoadedEvent : ISessionEvent;
 
 public sealed record ExecutionAbortedEvent : ISessionEvent;

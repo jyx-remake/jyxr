@@ -128,6 +128,7 @@ current_time_slot !in ['子', '丑']
 | `story_completed(story_id)` | Boolean | 剧情是否完成；别名 `should_finish`。 |
 | `last_story_is(story_id)` | Boolean | 最近完成的剧情是否匹配；别名 `follow_story`。 |
 | `has_time_key(key)` | Boolean | 是否存在剧情限时 key。 |
+| `quest_is(id, stage)` | Boolean | [江湖簿](quests.md)当前是否处于指定阶段。可用于剧情、地图和世界触发，任务定义内部禁用。 |
 | `in_team(character_id)` | Boolean | 是否在活动队伍；别名 `active_party_contains`。 |
 | `has_var(name)` | Boolean | 动态剧情变量是否存在。 |
 | `has_flag(name)` | Boolean | 不存在时为 `false`；存在但不是 Boolean 时报错。 |
@@ -206,6 +207,8 @@ change_favorability('女主', 5)
 | 调用 | 说明 | 别名 |
 | --- | --- | --- |
 | `journal(text)` | 写入带当前时间快照的江湖日志。 | `log` |
+| `quest_set(id, stage)` | 将[江湖簿任务](quests.md)固定在指定阶段，存入本轮进度。 | — |
+| `quest_clear(id)` | 解除手动指定，恢复按阶段条件判断。 | — |
 | `set_flag(name)` | 写入 Boolean flag。 | — |
 | `clear_flag(name)` | 删除 flag；不存在时记录 Warning 并正常返回。 | — |
 | `set_time_key(key, days, story_id='')` | 创建限时剧情 key；省略 story id 时到期仅移除 key。 | — |

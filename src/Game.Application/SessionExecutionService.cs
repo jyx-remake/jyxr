@@ -83,6 +83,8 @@ public sealed class SessionExecutionService(GameSession session)
         _current = null;
         if (IsTerminal) return;
 
+        if (completed) session.Quests.Refresh();
+
         if (!completed && ReferenceEquals(execution.State, session.State))
         {
             execution.Cancel();

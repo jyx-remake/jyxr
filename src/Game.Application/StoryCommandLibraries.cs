@@ -145,6 +145,12 @@ internal sealed class StoryStateCommands
         _session.Events.Publish(new JournalChangedEvent());
     }
 
+    [StoryCommand("quest_set")]
+    public void QuestSet(string questId, string stageId) => _session.Quests.Select(questId, stageId);
+
+    [StoryCommand("quest_clear")]
+    public void QuestClear(string questId) => _session.Quests.Select(questId, null);
+
     [StoryCommand("set_flag")]
     public void SetFlag(string name) => _variableMutations.Assign(name, ExpressionValue.FromBoolean(true));
 

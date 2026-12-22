@@ -17,6 +17,7 @@ public sealed class InMemoryContentRepository : IContentRepository
 	public required Dictionary<string, InternalSkillDefinition> InternalSkills { get; init; }
 	public required Dictionary<string, MapDefinition> Maps { get; init; }
 	public required List<WorldTriggerDefinition> WorldTriggers { get; init; }
+	public Dictionary<string, QuestDefinition> Quests { get; init; } = new(StringComparer.Ordinal);
 	public required Dictionary<string, ResourceDefinition> Resources { get; init; }
 	public required OrderedDictionary<string, SectDefinition> Sects { get; init; }
 	public required Dictionary<string, ShopDefinition> Shops { get; init; }
@@ -88,6 +89,7 @@ public sealed class InMemoryContentRepository : IContentRepository
 		Maps.TryGetValue(id, out definition);
 
 	public IReadOnlyList<WorldTriggerDefinition> GetWorldTriggers() => WorldTriggers;
+	public IReadOnlyDictionary<string, QuestDefinition> GetQuests() => Quests;
 
 	public ResourceDefinition GetResource(string id) => Resources[id];
 	public bool TryGetResource(string id, [NotNullWhen(true)] out ResourceDefinition? definition) =>
