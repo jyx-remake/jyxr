@@ -10,6 +10,9 @@ public partial class ConsolePanel : JyPanel
 	private LineEdit _consoleInput = null!;
 	private RichTextLabel _consoleOutput = null!;
 	private Button _executeButton = null!;
+	private IDisposable? _diagnostics;
+
+	public override void _ExitTree() => _diagnostics?.Dispose();
 
 	public override void _Ready()
 	{
@@ -29,6 +32,10 @@ public partial class ConsolePanel : JyPanel
 
 		AppendConsoleLine("系统", "命令行执行剧本指令，当前不支持 jump。");
 		AppendConsoleLine("系统", "示例：item 道口烧鸡 / log \"踏入江湖\"");
+		_diagnostics = Game.Session.Events.Subscribe<ModDiagnosticEvent>(e =>
+		{
+			foreach (var line in e.Text.Split('\n')) AppendConsoleLine("MOD", line);
+		});
 		if (!Game.IsMobilePlatform)
 		{
 			_consoleInput.CallDeferred(Control.MethodName.GrabFocus);
@@ -68,7 +75,7 @@ public partial class ConsolePanel : JyPanel
 			return;
 		}
 
-		_consoleLines.Add($"[color=#513523]{source}[/color]  {message}");
+		_consoleLines.Add($"[color=#513523]{source}[/color]  {message.Replace("[", "[lb]")}");
 		while (_consoleLines.Count > MaxConsoleLineCount)
 		{
 			_consoleLines.RemoveAt(0);

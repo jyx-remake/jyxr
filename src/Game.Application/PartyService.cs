@@ -44,13 +44,9 @@ public sealed class PartyService
             return;
         }
 
-        if (State.Party.MoveToMembers(characterId))
-        {
-            _session.Events.Publish(new PartyChangedEvent());
-            return;
-        }
-
-        State.Party.AddMember(CreateInitialCharacter(characterId, resolvedDefinitionId));
+        if (!State.Party.MoveToMembers(characterId))
+            State.Party.AddMember(CreateInitialCharacter(characterId, resolvedDefinitionId));
+        _session.Extensions.Notify("party_joined", State.Party.GetMember(characterId).Definition.Id, 1, characterId);
         _session.Events.Publish(new PartyChangedEvent());
     }
 

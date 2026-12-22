@@ -43,7 +43,8 @@ public static class GameRuntimeBootstrap
 		EnsureRuntimeNodes(sceneTree);
 
 		var contentInputs = modLoadout.ModsInLoadOrder
-			.Select((mod, index) => new ModContentInput(mod.ModId, mod.ModDirectoryPath, index == 0))
+			.Select((mod, index) => new ModContentInput(mod.ModId, mod.ModDirectoryPath, index == 0,
+				mod.Manifest.ResolvedDependencies))
 			.ToArray();
 		var loadedContent = new JsonContentLoader().LoadModContent(contentInputs);
 		foreach (var warning in loadedContent.Report.Warnings)

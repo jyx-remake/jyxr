@@ -6,6 +6,7 @@
 
 | 需求 | 当前做法 |
 | --- | --- |
+| 自定义字段、对象、规则、动作、事件和历练界面 | 见 [MOD 自定义玩法](mod-extensions.md)，补丁类型为 `field`、`collection`、`rule`、`modAction`、`subscription`、`view` |
 | 新增角色、物品、武学、地图等定义 | 在 MOD 的 `data` 中提供完整定义，使用新的稳定 ID |
 | 新增剧情 | 在 `data/stories/**/*.story` 中编写源码，语法见 [剧情源码编写指南](story-authoring.md)，指令见 [游戏内容 DSL v3](game-dsl-v3.md) |
 | 修改已有剧情 | 在 `.story` 中提供同名段，按 MOD 加载顺序整体替换 |
@@ -79,6 +80,10 @@ Android 启动器提供“导入 ZIP”，通过系统文件选择器选择压�
 运行时按主 MOD、依赖 addon、用户排序 addon 的顺序装配内容。每个 MOD 先注册 `data` 中的完整新定义，编译并装配 `stories/**/*.story`，再执行针对 JSON 定义的 `patches/**/*.patch.json`。补丁文件按规范化相对路径排序，文件内操作按声明顺序执行。
 
 已有角色、物品、地图等 JSON 定义出现同 ID 完整定义时会中止加载。新增内容写入对应普通数据文件，修改已有 JSON 定义使用补丁。剧情使用下文的按段替换规则。
+
+## 自定义玩法
+
+可选目录 `data/fields`、`data/collections`、`data/rules`、`data/actions`、`data/subscriptions`、`data/views` 接受 JSON 对象和数组，支持子目录。新增定义用当前 MOD ID 加英文句点作前缀。字段的目标、类型与访问级别受保护，不能用补丁直接修改或整条替换字段。见[使用指南](mod-extensions.md)。
 
 ## 江湖簿任务
 

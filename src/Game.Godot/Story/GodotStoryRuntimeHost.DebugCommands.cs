@@ -53,11 +53,6 @@ public sealed partial class GodotStoryRuntimeHost
 		string battleId,
 		CancellationToken cancellationToken)
 	{
-		var selectedCharacterIds = await UIRoot.Instance.ShowCombatantSelectPanelAsync(
-			battleId,
-			cancellationToken);
-		await UIRoot.Instance.ShowBattleScreenAsync(
-			new OrdinaryBattleRequest(battleId, selectedCharacterIds.ToArray()),
-			cancellationToken);
+		await RunStandaloneBattleAsync(battleId, cancellationToken);
 	}
 }

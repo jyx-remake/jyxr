@@ -159,6 +159,10 @@ del quest_stage
 
 赋值和 `del` 是剧情 step，不能写在条件、函数参数、地图 action 或调试控制台中。`=` 创建变量或写入同类型值；`+=` / `-=` 只适用于已存在的 Number。`del` 清除不存在的名称时记录 Warning 并继续剧情。`set_flag(name)` 等价于写入 Boolean `true`；`clear_flag(name)` 等价于删除变量，并与裸语句共享保留名、类型和事件规则。
 
+### MOD 自定义玩法
+
+通过 `field_number`、`field_bool`、`field_text` 查询本轮字段，通过 `rule_number`、`rule_bool`、`rule_text` 调用带参数的只读规则。剧情命令包括 `field_set`、`field_add`、`field_reset`、`run_action` 和 `emit_signal`。定义、目标 ID、跨包访问和事件参数见[MOD 自定义玩法](mod-extensions.md)。
+
 ## 指令参考
 
 下表使用 canonical 名称。默认值写在签名中，方括号不属于 DSL。
@@ -381,6 +385,8 @@ arena('擂台结束')
 ```
 
 ### 调试控制台
+
+`mod_explain("morality >= 50")` 解释当前表达式，`mod_history()` 查看最近的 MOD 字段变更。两者只在调试命令表中注册。
 
 控制台优先接受与内容完全相同的 DSL：
 

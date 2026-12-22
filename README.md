@@ -63,6 +63,7 @@ Godot 节点、输入、动画和异步演出需在引擎内另行验证。
 | 代理协作约定 | [AGENTS.md](AGENTS.md) |
 | 分层、会话、持久化、地图与全局事件 | [运行时架构](docs/runtime-architecture.md) |
 | 剧情、地图 action、条件与控制台 | [游戏内容 DSL v3](docs/game-dsl-v3.md) |
+| MOD 自定义数据、规则、事件和历练界面 | [作者指南与行医系统教程](docs/mod-extensions.md) |
 | `.story` 源码语法、编译与诊断 | [剧情源码编写指南](docs/story-authoring.md) |
 | MOD 内容扩展、编辑与迁移 | [内容扩展与数据补丁](docs/mod-data-patching.md)、[原版 MOD 迁移](docs/legacy-mod-migration-guide.md) |
 | 战斗实现与状态效果 | [战斗运行时架构](docs/battle-runtime-architecture.md)、[Buff 指南](docs/buff-effects-guide.md) |

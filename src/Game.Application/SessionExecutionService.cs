@@ -83,7 +83,11 @@ public sealed class SessionExecutionService(GameSession session)
         _current = null;
         if (IsTerminal) return;
 
-        if (completed) session.Quests.Refresh();
+        if (completed)
+        {
+            session.Extensions.Publish();
+            if (ReferenceEquals(session.State, execution.State)) session.Quests.Refresh();
+        }
 
         if (!completed && ReferenceEquals(execution.State, session.State))
         {

@@ -61,6 +61,8 @@ public sealed class GameSession
         MapService = new MapService(this);
         StoryTimeKeyExpirationService = new StoryTimeKeyExpirationService(this);
         StoryService = new StoryService(this, storyRuntimeHost);
+        initialState.Story.Fields.Validate(contentRepository.Extensions);
+        Extensions = new ModExtensionService(this);
         Quests = new QuestService(this);
     }
 
@@ -95,13 +97,16 @@ public sealed class GameSession
     public StoryTimeKeyExpirationService StoryTimeKeyExpirationService { get; }
     public StoryService StoryService { get; }
     public QuestService Quests { get; }
+    public ModExtensionService Extensions { get; }
 
     public void ReplaceState(GameState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         GameExpressionSymbols.ValidateDynamicVariables(state, StoryExecutionContext.Empty);
+        state.Story.Fields.Validate(ContentRepository.Extensions);
         State = state;
         Execution.Reset();
+        Extensions.Reset();
         Quests.Reset();
     }
 

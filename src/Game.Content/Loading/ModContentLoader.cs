@@ -28,7 +28,7 @@ internal static class ModContentLoader
         JsonContentLoader.Ensure(inputs.Count > 0, "At least one mod is required.");
         JsonContentLoader.Ensure(inputs[0].Required, "The first mod must be the required primary package.");
 
-        var catalog = new RawContentCatalog();
+        var catalog = new RawContentCatalog(inputs);
         var stories = new StoryContentCatalog(catalog.Warnings);
         foreach (var input in inputs)
         {
@@ -48,7 +48,7 @@ internal static class ModContentLoader
         var config = DeserializeRequired<GameConfig>(catalog.GameConfig, "gameConfig");
         ValidateConfig(config);
         var package = BuildPackage(catalog);
-        var repository = new JsonContentLoader().LoadFromPackage(package, stories.BuildScripts());
+        var repository = new JsonContentLoader().LoadFromPackage(package, stories.BuildScripts(), catalog.Sources);
         JsonContentLoader.Ensure(repository.TryGetStorySegment(config.InitialStorySegmentId, out _),
             $"Game config initialStorySegmentId '{config.InitialStorySegmentId}' references a missing story segment.");
         JsonContentLoader.ValidateGameConfigMediaReferences(config, repository);
@@ -331,6 +331,8 @@ internal static class ModContentLoader
         var values = operation["values"] as JsonArray
             ?? throw new ContentLoadException($"{source.Description} {op} operation requires array 'values'.");
         var clones = values.Select(static value => value?.DeepClone()).ToArray();
+        foreach (var value in clones)
+            catalog.Sources.Patch(target.Kind, target.Id, resolved.Address, value, source.ModId, source.Description);
         if (op == "append")
         {
             foreach (var value in clones)
@@ -368,6 +370,7 @@ internal static class ModContentLoader
             ?? throw new ContentLoadException($"{source.Description} {op} operation requires object 'value'.");
         var insertedId = GetRequiredString(value, "id", source.Description);
         EnsureListIdMissing(list, insertedId, target, resolved.Address, source);
+        catalog.Sources.Patch(target.Kind, target.Id, resolved.Address, value, source.ModId, source.Description);
         list.Insert(op == "insertBefore" ? anchor.Index : anchor.Index + 1, value.DeepClone());
         ValidateListIds(list, target, resolved.Address, source);
         catalog.RecordAppend(target, resolved.Address, source);
@@ -773,8 +776,9 @@ internal static class ModContentLoader
 
     private sealed record RawTarget(string Kind, string? Id, JsonObject Node, string Address, string OwnerKey);
 
-    private sealed class RawContentCatalog
+    private sealed class RawContentCatalog(IReadOnlyList<ModContentInput> inputs)
     {
+        public ExtensionSources Sources { get; } = new(inputs);
         private readonly Dictionary<string, OrderedDictionary<string, JsonObject>> _definitions =
             ContentTypeCatalog.All.ToDictionary(static spec => spec.Kind, static _ => new OrderedDictionary<string, JsonObject>(StringComparer.Ordinal), StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, string>> _definitionSources =
@@ -799,6 +803,7 @@ internal static class ModContentLoader
             }
 
             _definitionSources[kind].Add(id, filePath);
+            Sources.Add(kind, id, modId, filePath);
         }
 
         public void SetGameConfig(JsonObject config, string modId, string filePath)
@@ -856,6 +861,7 @@ internal static class ModContentLoader
             RecordWrite(target, string.Empty, target.Node, null, source);
             _definitions[target.Kind].Remove(target.Id!);
             _definitionSources[target.Kind].Remove(target.Id!);
+            Sources.Remove(target.Kind, target.Id!);
         }
 
         public JsonArray DrainDefinitions(string kind)
@@ -885,6 +891,8 @@ internal static class ModContentLoader
             PatchSource source)
         {
             var key = target.OwnerKey + path;
+            if (current is not JsonArray || current.Parent is null)
+                Sources.Patch(target.Kind, target.Id, path, current, source.ModId, source.Description);
             if (_writes.TryGetValue(key, out var prior) &&
                 !string.Equals(prior.Source.ModId, source.ModId, StringComparison.Ordinal) &&
                 !JsonNode.DeepEquals(prior.Value, current))

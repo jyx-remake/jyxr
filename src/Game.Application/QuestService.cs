@@ -69,7 +69,8 @@ public sealed class QuestService
     {
         if (_session.Execution.CanSave && change is StoryStateChangedEvent or MapChangedEvent or MapReturnedEvent
             or ClockChangedEvent or InventoryChangedEvent or CurrencyChangedEvent or PartyChangedEvent
-            or CharacterChangedEvent or CharacterLeveledUpEvent or AdventureStateChangedEvent or ProfileChangedEvent)
+            or CharacterChangedEvent or CharacterLeveledUpEvent or AdventureStateChangedEvent or ProfileChangedEvent
+            or ModFieldsChangedEvent)
             Refresh();
     }
 

@@ -18,6 +18,7 @@ public sealed class StoryState
     public string? LastStoryId { get; private set; }
 
     public QuestBook Quests { get; private init; } = new();
+    public ModFieldState Fields { get; private init; } = new();
 
     public static StoryState Restore(StoryStateRecord? record)
     {
@@ -26,7 +27,11 @@ public sealed class StoryState
             return new StoryState();
         }
 
-        var state = new StoryState { Quests = QuestBook.Restore(record.Quests) };
+        var state = new StoryState
+        {
+            Quests = QuestBook.Restore(record.Quests),
+            Fields = ModFieldState.Restore(record.Fields)
+        };
         foreach (var (name, variable) in record.Variables)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -147,7 +152,8 @@ public sealed class StoryState
                 .OrderBy(static timeKey => timeKey.Key, StringComparer.Ordinal)
                 .Select(static timeKey => timeKey.ToRecord())
                 .ToArray(),
-            Quests.ToRecord());
+            Quests.ToRecord(),
+            Fields.ToRecord());
 }
 
 public sealed class StoryTimeKeyState

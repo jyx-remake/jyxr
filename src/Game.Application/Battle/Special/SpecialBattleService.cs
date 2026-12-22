@@ -272,14 +272,17 @@ public sealed class SpecialBattleService
         return selected;
     }
 
-    private static async ValueTask<bool> RunBattleAsync(
+    private async ValueTask<bool> RunBattleAsync(
         IRuntimeHost host,
         SpecialBattleRequest request,
         CancellationToken cancellationToken)
     {
         var specialHost = GetSpecialHost(host);
+        var state = _session.State;
         var isWin = await specialHost.RunBattleAsync(request, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        if (ReferenceEquals(state, _session.State))
+            _session.Extensions.BattleEnded(request.BattleId, isWin);
         return isWin;
     }
 

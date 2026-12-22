@@ -9,7 +9,8 @@ namespace Game.Content.Loading;
 public sealed record ModContentInput(
     string ModId,
     string ModDirectoryPath,
-    bool Required)
+    bool Required,
+    IReadOnlyList<string>? Dependencies = null)
 {
     public string DataDirectoryPath => Path.Combine(ModDirectoryPath, "data");
     public string PatchDirectoryPath => Path.Combine(ModDirectoryPath, "patches");
@@ -39,9 +40,14 @@ public sealed partial class JsonContentLoader
     public InMemoryContentRepository LoadFromPackage(
         ContentPackage package,
         IReadOnlyDictionary<string, StoryScript>? storyScripts = null)
+        => LoadFromPackage(package, storyScripts, null);
+
+    internal InMemoryContentRepository LoadFromPackage(ContentPackage package,
+        IReadOnlyDictionary<string, StoryScript>? storyScripts, ExtensionSources? sources)
     {
         var repository = BuildRepository(package, storyScripts ?? new Dictionary<string, StoryScript>(StringComparer.Ordinal));
         ValidateRepository(repository);
+        new ExtensionValidator(repository, sources).Validate();
         return repository;
     }
 

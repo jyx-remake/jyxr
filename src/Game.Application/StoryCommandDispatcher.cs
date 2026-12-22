@@ -25,6 +25,10 @@ public sealed class StoryCommandDispatcher
         var builder = new AsyncExpressionCallRegistryBuilder<StoryCommandResult>(StoryCommandResult.None)
             .AddLibrary<StoryCommandAttribute>(new InventoryCurrencyStoryCommands(session))
             .AddLibrary<StoryCommandAttribute>(new AdventureStoryCommands(session))
+            .AddLibrary<StoryCommandAttribute>(new ModExtensionLibrary(session))
+            .AddDynamic("field_set", [new("id", new(ExpressionValueKind.String)),
+                new("target", new(ExpressionValueKind.String)), new("value", ExpressionTypeDescriptor.Any)],
+                args => session.Extensions.Set(args[0].Text!, args[1].Text!, args[2]))
             .AddLibrary<StoryCommandAttribute>(new StoryStateCommands(session, VariableMutations))
             .AddLibrary<StoryCommandAttribute>(new CharacterGrowthStoryCommands(session))
             .AddLibrary<StoryCommandAttribute>(new PartyLearningStoryCommands(session))
@@ -32,6 +36,7 @@ public sealed class StoryCommandDispatcher
             .AddLibrary<StoryCommandAttribute>(host);
         if (includeDebugCommands)
         {
+            builder.AddLibrary<DebugCommandAttribute>(new ModExtensionLibrary(session));
             builder.AddLibrary<DebugCommandAttribute>(host);
         }
 

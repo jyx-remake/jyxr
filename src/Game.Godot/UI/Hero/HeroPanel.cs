@@ -20,6 +20,10 @@ public partial class HeroPanel : JyPanel
 	private JyButton _masteryTabButton = null!;
 	private RichTextLabel _adventurePageSubtitle = null!;
 	private RichTextLabel _profileStatsLabel = null!;
+	private VBoxContainer _modSections = null!;
+	private bool _refreshQueued;
+	private readonly Dictionary<string, int> _pages = new();
+	private const int PageSize = 8;
 	private global::Godot.Timer _profileStatsRefreshTimer = null!;
 	private CheckBox _previewCheckBox = null!;
 	private Label _completionLabel = null!;
@@ -38,6 +42,7 @@ public partial class HeroPanel : JyPanel
 		_masteryTabButton = GetNode<JyButton>("%MasteryTabButton");
 		_adventurePageSubtitle = GetNode<RichTextLabel>("%AdventurePageSubtitle");
 		_profileStatsLabel = GetNode<RichTextLabel>("%ProfileStatsLabel");
+		_modSections = GetNode<VBoxContainer>("%ModSections");
 		_profileStatsRefreshTimer = GetNode<global::Godot.Timer>("%ProfileStatsRefreshTimer");
 		_previewCheckBox = GetNode<CheckBox>("%PreviewCheckBox");
 		_completionLabel = GetNode<Label>("%CompletionLabel");
@@ -54,6 +59,11 @@ public partial class HeroPanel : JyPanel
 		_subscriptions.Add(Game.Session.Events.Subscribe<AchievementUnlockedEvent>(OnAchievementUnlocked));
 		_subscriptions.Add(Game.Session.Events.Subscribe<AdventureStateChangedEvent>(OnAdventureStateChanged));
 		_subscriptions.Add(Game.Session.Events.Subscribe<SaveLoadedEvent>(OnSaveLoaded));
+		if (Game.ContentRepository.Extensions.Views.Count > 0)
+		{
+			_subscriptions.Add(Game.Session.Events.SubscribeAll(OnViewDataChanged));
+			RenderSections();
+		}
 
 		Game.PlayTimeService.Checkpoint();
 		RenderAdventure();
@@ -110,6 +120,100 @@ public partial class HeroPanel : JyPanel
 	{
 		Game.PlayTimeService.Checkpoint();
 		RenderProfileStats();
+	}
+
+	private void OnViewDataChanged(ISessionEvent change)
+	{
+		if (change is SaveLoadedEvent or ExecutionAbortedEvent) _pages.Clear();
+		if (change is not (ModFieldsChangedEvent or StoryStateChangedEvent or QuestBookChangedEvent
+			or PartyChangedEvent or CharacterChangedEvent or CharacterLeveledUpEvent or ClockChangedEvent
+			or MapReturnedEvent or MapChangedEvent or SaveLoadedEvent or ExecutionAbortedEvent
+			or AdventureStateChangedEvent or InventoryChangedEvent or CurrencyChangedEvent or ProfileChangedEvent)) return;
+		if (_refreshQueued) return;
+		_refreshQueued = true;
+		Callable.From(() =>
+		{
+			_refreshQueued = false;
+			if (IsInsideTree() && Game.Session.Execution.CanSave) RenderSections();
+		}).CallDeferred();
+	}
+
+	private static Label SectionText(string text, int size, string color)
+	{
+		var label = new Label
+		{
+			Text = text, HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+			AutowrapMode = TextServer.AutowrapMode.WordSmart, MouseFilter = MouseFilterEnum.Ignore
+		};
+		label.AddThemeFontSizeOverride("font_size", size);
+		label.AddThemeColorOverride("font_color", new Color(color));
+		return label;
+	}
+
+	private static Button SectionButton(string text, Action pressed, bool enabled)
+	{
+		var button = new Button
+		{
+			Text = text, Disabled = !enabled, ClipText = true, TooltipText = text,
+			CustomMinimumSize = new Vector2(190, 50), MouseDefaultCursorShape = CursorShape.PointingHand
+		};
+		button.AddThemeFontSizeOverride("font_size", 27);
+		button.AddThemeColorOverride("font_color", new Color("ffdea1"));
+		button.Pressed += pressed;
+		return button;
+	}
+
+	private void RenderSections()
+	{
+		foreach (var child in _modSections.GetChildren())
+		{
+			_modSections.RemoveChild(child);
+			child.QueueFree();
+		}
+		var session = Game.Session;
+		var state = session.State;
+		var sections = session.Extensions.Views();
+		_modSections.Visible = sections.Count > 0;
+		foreach (var section in sections)
+		{
+			_modSections.AddChild(SectionText(section.Title, 32, "f0ebe3"));
+			var header = new HBoxContainer();
+			_modSections.AddChild(header);
+			foreach (var title in section.Headers) header.AddChild(SectionText(title, 26, "dfc69f"));
+			if (section.Button != null) header.AddChild(new Control { CustomMinimumSize = new Vector2(190, 0) });
+			int last = Math.Max(0, (section.Rows.Count - 1) / PageSize);
+			int page = Math.Clamp(_pages.GetValueOrDefault(section.Id), 0, last);
+			if (section.Rows.Count == 0) _modSections.AddChild(SectionText("暂无", 27, "bbb5ab"));
+			foreach (var row in section.Rows.Skip(page * PageSize).Take(PageSize))
+			{
+				var line = new HBoxContainer();
+				_modSections.AddChild(line);
+				foreach (var cell in row.Cells) line.AddChild(SectionText(cell, 29, "fbf8f1"));
+				if (section.Button is not { } caption) continue;
+				line.AddChild(SectionButton(caption, () =>
+				{
+					if (!ReferenceEquals(session, Game.Session) || !ReferenceEquals(state, session.State)) return;
+					try { session.Extensions.Press(section.Id, row.Id); }
+					catch (Exception error)
+					{
+						Game.Logger.Error($"MOD action failed in {section.Id}", error);
+						UIRoot.Instance.ShowToast("操作失败，请查看日志", ToastTone.Error);
+					}
+				}, row.Enabled));
+			}
+			if (last == 0) continue;
+			void Turn(int next)
+			{
+				_pages[section.Id] = next;
+				Callable.From(RenderSections).CallDeferred();
+			}
+			var pager = new HBoxContainer();
+			_modSections.AddChild(pager);
+			pager.AddChild(SectionButton("上一页", () => Turn(page - 1), page > 0));
+			pager.AddChild(SectionText($"{page + 1} / {last + 1}", 26, "dfc69f"));
+			pager.AddChild(SectionButton("下一页", () => Turn(page + 1), page < last));
+		}
 	}
 
 	private void RenderAdventure()

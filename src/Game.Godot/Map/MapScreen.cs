@@ -26,6 +26,8 @@ public partial class MapScreen : Control
 	private RichTextLabel _mapDescriptionLabel = null!;
 	private IDisposable? _clockChangedSubscription;
 	private IDisposable? _questSubscription;
+	private IDisposable? _fieldSubscription;
+	private MapEnterResult? _displayed;
 	private bool _isStoryPresentationActive;
 
 	public override void _Ready()
@@ -51,6 +53,19 @@ public partial class MapScreen : Control
 			_largeMapView.RefreshQuestMarkers();
 		});
 		_smallMapLocationScroll.ScrollStarted += _locationTooltipLayer.Dismiss;
+		_fieldSubscription = Game.Session.Events.Subscribe<ModFieldsChangedEvent>(_ =>
+		{
+			if (_displayed is not { } current || _isHandlingInteraction) return;
+			var session = Game.Session;
+			var state = session.State;
+			Callable.From(() =>
+			{
+				if (!IsInsideTree() || !ReferenceEquals(current, _displayed) ||
+					!ReferenceEquals(session, Game.Session) || !ReferenceEquals(state, session.State)) return;
+				var next = session.MapService.RefreshFieldLocations(current);
+				if (!ReferenceEquals(next, current)) Apply(next);
+			}).CallDeferred();
+		});
 
 		if (_pendingInitialResult is not null)
 		{
@@ -65,6 +80,7 @@ public partial class MapScreen : Control
 		_locationTooltipLayer.Dismiss();
 		_clockChangedSubscription?.Dispose();
 		_questSubscription?.Dispose();
+		_fieldSubscription?.Dispose();
 		_clockChangedSubscription = null;
 	}
 
@@ -100,6 +116,7 @@ public partial class MapScreen : Control
 
 	private void Apply(MapEnterResult result)
 	{
+		_displayed = result;
 		_locationTooltipLayer.Dismiss();
 		_mapDescriptionLabel.Text = result.Map.Description ?? "";
 

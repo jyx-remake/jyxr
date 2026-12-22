@@ -83,6 +83,7 @@ public sealed class GameExpressionEnvironment
             .AddLibrary(new CoreExpressionFunctions())
             .AddLibrary(new InventoryQueryFunctions(session))
             .AddLibrary(new AdventureQueryFunctions(session))
+            .AddLibrary(new ModExtensionLibrary(session))
             .AddLibrary(new MapQueryFunctions(session))
             .AddLibrary(new StoryQueryFunctions(session))
             .AddLibrary(new PartyCharacterQueryFunctions(session))

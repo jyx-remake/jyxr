@@ -90,6 +90,7 @@ public sealed class InMemoryContentRepository : IContentRepository
 
 	public IReadOnlyList<WorldTriggerDefinition> GetWorldTriggers() => WorldTriggers;
 	public IReadOnlyDictionary<string, QuestDefinition> GetQuests() => Quests;
+	public ModExtensions Extensions { get; init; } = new();
 
 	public ResourceDefinition GetResource(string id) => Resources[id];
 	public bool TryGetResource(string id, [NotNullWhen(true)] out ResourceDefinition? definition) =>

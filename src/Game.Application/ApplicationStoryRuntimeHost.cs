@@ -63,8 +63,14 @@ internal sealed class ApplicationStoryRuntimeHost : IStoryRuntimeContext
                 choice.Style),
             cancellationToken);
 
-    public ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken) =>
-        _externalHost.ResolveBattleAsync(battle, cancellationToken);
+    public async ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken)
+    {
+        var outcome = await _externalHost.ResolveBattleAsync(battle, cancellationToken);
+        if (IsExecutionActive && !cancellationToken.IsCancellationRequested)
+            _session.Extensions.Notify("battle_ended", battle.BattleId, outcome == BattleOutcome.Win ? 1 : 0,
+                outcome.ToString().ToLowerInvariant());
+        return outcome;
+    }
 
     public ValueTask PlayEffectAsync(string effectId, CancellationToken cancellationToken) =>
         _externalHost.PlayEffectAsync(effectId, cancellationToken);

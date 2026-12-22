@@ -9,7 +9,26 @@ public readonly record struct SourceSpan(
     public int EndOffset => checked(Offset + Length);
 }
 
-public abstract record ExpressionSyntax(SourceSpan Span);
+public abstract record ExpressionSyntax(SourceSpan Span)
+{
+    public IEnumerable<ExpressionSyntax> Children() => this switch
+    {
+        CallExpressionSyntax c => c.Arguments,
+        ListExpressionSyntax l => l.Items,
+        UnaryExpressionSyntax u => [u.Operand],
+        BinaryExpressionSyntax b => [b.Left, b.Right],
+        ConditionalExpressionSyntax c => [c.Condition, c.WhenTrue, c.WhenFalse],
+        _ => []
+    };
+
+    public IEnumerable<CallExpressionSyntax> Calls()
+    {
+        if (this is CallExpressionSyntax call) yield return call;
+        foreach (var child in Children())
+        foreach (var nested in child.Calls())
+            yield return nested;
+    }
+}
 
 public sealed record LiteralExpressionSyntax(
     ExpressionValue Value,

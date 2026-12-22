@@ -36,6 +36,7 @@ public interface IContentRepository
     bool TryGetMap(string id, [NotNullWhen(true)] out MapDefinition? definition);
     IReadOnlyList<WorldTriggerDefinition> GetWorldTriggers();
     IReadOnlyDictionary<string, QuestDefinition> GetQuests();
+    ModExtensions Extensions { get; }
     ResourceDefinition GetResource(string id);
     bool TryGetResource(string id, [NotNullWhen(true)] out ResourceDefinition? definition);
     SectDefinition GetSect(string id);

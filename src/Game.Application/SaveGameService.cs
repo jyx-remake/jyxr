@@ -61,7 +61,6 @@ public sealed class SaveGameService
 	internal void RestoreState(SaveGame saveGame)
 	{
 		ArgumentNullException.ThrowIfNull(saveGame);
-		_session.PlayTimeService.Stop();
 
 		var adventure = saveGame.RestoreAdventureState();
 		var characters = saveGame.RestoreCharacters(ContentRepository, _session.Config);
@@ -96,6 +95,8 @@ public sealed class SaveGameService
 		state.SetSpecialBattle(specialBattle);
 		state.SetMiniGame(miniGame);
 		state.SetPlayTimeSeconds(saveGame.PlayTimeSeconds);
+		story.Fields.Validate(ContentRepository.Extensions);
+		_session.PlayTimeService.Stop();
 		_session.ReplaceState(state);
 		_session.PlayTimeService.ResetInterval();
 		_session.ProfileService.RecordRoundReached(adventure.Round);

@@ -64,17 +64,28 @@ public sealed partial class GodotStoryRuntimeHost
 	[StoryCommand("battle")]
 	private async ValueTask<StoryCommandResult> ExecuteBattleAsync(string battleId, CancellationToken cancellationToken)
 	{
+		var won = await RunStandaloneBattleAsync(battleId, cancellationToken);
+		if (won == null) return StoryCommandResult.End(StoryOutcome.StateReplaced);
+		if (!won.Value)
+			return await Game.SessionFlowService.EndAsync(StoryOutcome.Defeated, this, cancellationToken);
+		return StoryCommandResult.None;
+	}
+
+	private static async ValueTask<bool?> RunStandaloneBattleAsync(string battleId, CancellationToken cancellationToken)
+	{
+		var session = Game.Session;
+		var state = session.State;
+		bool Current() => ReferenceEquals(session, Game.Session) && ReferenceEquals(state, session.State);
 		var selected = await UIRoot.Instance.ShowCombatantSelectPanelAsync(battleId, cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
+		if (!Current()) return null;
 		var isWin = await UIRoot.Instance.ShowBattleScreenAsync(
 			new OrdinaryBattleRequest(battleId, selected.ToArray()),
 			cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
-		if (!isWin)
-		{
-			return await Game.SessionFlowService.EndAsync(StoryOutcome.Defeated, this, cancellationToken);
-		}
-		return StoryCommandResult.None;
+		if (!Current()) return null;
+		session.Extensions.BattleEnded(battleId, isWin);
+		return Current() ? isWin : null;
 	}
 
 	[StoryCommand("background")]

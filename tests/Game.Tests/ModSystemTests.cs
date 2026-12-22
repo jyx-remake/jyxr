@@ -19,6 +19,36 @@ public sealed class ModSystemTests
     private static string PrimaryModDataPath => Path.Combine(PrimaryModDirectoryPath, "data");
 
     [Fact]
+    public void SharedFieldsRequireDependenciesAndRestrictWritesToTheirOwners()
+    {
+        var owner = CreateSparseAddonDirectory();
+        var other = CreateSparseAddonDirectory();
+        var fields = Directory.CreateDirectory(Path.Combine(owner, "data", "fields"));
+        File.WriteAllText(Path.Combine(fields.FullName, "demo.json"), """
+        [
+          {"id":"demo.private","type":"bool","target":"run","default":false},
+          {"id":"demo.shared","type":"number","target":"run","default":0,"access":"publicRead"}
+        ]
+        """);
+        LoadedModContent Load(params string[] dependencies) => new JsonContentLoader().LoadModContent([
+            new("test-base", PrimaryModDirectoryPath, true), new("demo", owner, false),
+            new("visitor", other, false, dependencies)
+        ]);
+        WriteStory(other, "visit.story", "# visit\nif field_number('demo.shared','run') > 0\n  return");
+        Assert.Contains("visitor", Assert.Throws<ContentLoadException>(() => Load()).Message);
+        Assert.Equal(2, Load("demo").Repository.Extensions.Fields.Count);
+        WriteStory(other, "visit.story", "# visit\nif field_bool('demo.private','run')\n  return");
+        Assert.Contains("demo.private", Assert.Throws<ContentLoadException>(() => Load("demo")).Message);
+        WriteStory(other, "visit.story", "# visit\nfield_add('demo.shared','run',1)");
+        Assert.Contains("demo.shared", Assert.Throws<ContentLoadException>(() => Load("demo")).Message);
+        WriteStory(other, "visit.story", "# visit\nreturn");
+        WritePatch(other, """
+        {"format":2,"operations":[{"op":"merge","target":{"kind":"field","id":"demo.private"},"value":{"access":"publicRead"}}]}
+        """);
+        Assert.Contains("protected field", Assert.Throws<ContentLoadException>(() => Load("demo")).Message);
+    }
+
+    [Fact]
     public void QuestAddonUsesNestedDirectoryAndPatchWithFinalReferenceValidation()
     {
         var addon = CreateSparseAddonDirectory();
