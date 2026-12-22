@@ -346,6 +346,8 @@ public sealed class BattleHookContext :
         return BattleResourceResolver.DamageMp(State, target, amount, Timing, detail);
     }
 
+    public bool AlreadyShared { get; set; }
+
     int IDamageApplicationRuntimeContext.ApplyDirectDamage(
         BattleUnit target,
         int amount,

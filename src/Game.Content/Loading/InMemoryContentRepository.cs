@@ -9,6 +9,12 @@ namespace Game.Content.Loading;
 public sealed class InMemoryContentRepository : IContentRepository
 {
 	public required Dictionary<string, BattleDefinition> Battles { get; init; }
+	public IReadOnlyDictionary<string, BattleAiProfile> BattleAiProfiles { get; init; } =
+		BattleAiProfile.Templates.ToDictionary(p => p.Id);
+
+	public BattleAiProfile GetBattleAiProfile(string id) =>
+		BattleAiProfiles.TryGetValue(id, out var profile) ? profile :
+			throw new InvalidOperationException($"Unknown battle AI profile '{id}'.");
 	public required Dictionary<string, ScopedBattleEffectDefinition> ScopedBattleEffects { get; init; }
 	public required Dictionary<string, CharacterDefinition> Characters { get; init; }
 	public required Dictionary<string, ExternalSkillDefinition> ExternalSkills { get; init; }

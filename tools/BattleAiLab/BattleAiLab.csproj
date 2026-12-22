@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="report.html" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Game.Content/Game.Content.csproj" />
+  </ItemGroup>
+</Project>

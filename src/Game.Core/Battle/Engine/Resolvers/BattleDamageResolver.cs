@@ -50,7 +50,8 @@ internal sealed class BattleDamageResolver(BattleEngine engine)
         bool runAfterDamageApplied = true,
         double lifestealRateBonus = 0d,
         HookTiming? eventTiming = null,
-        string? detail = null)
+        string? detail = null,
+        IReadOnlyList<BattleUnit>? skillTargets = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(source);
@@ -80,6 +81,33 @@ internal sealed class BattleDamageResolver(BattleEngine engine)
             applicationContext.ProposedAmount = Math.Max(0, application.DamageAmount ?? amount);
             applicationContext.Target = application.Target ?? target;
             applicationContext.SuppressHitEffects = application.SuppressHitEffects;
+            if (application.AlreadyShared) skillTargets = null;
+        }
+
+        if (skillTargets != null && skill != null && applicationContext.Target == target &&
+            applicationContext.ProposedAmount > 0 && target.IsAlive && state.AreEnemies(source, target))
+        {
+            var plan = new BattleProtection(state).Plan(source, target, skill, skillTargets);
+            var reduced = plan.Reduced(applicationContext.ProposedAmount);
+            if (reduced < applicationContext.ProposedAmount)
+                plan.Aura!.Commit(state, target, applicationContext.ProposedAmount - reduced);
+            applicationContext.ProposedAmount = reduced;
+            var portion = plan.Portion(reduced);
+            if (portion > 0 && plan.Transfer is { } guard &&
+                Probability.RollChance(engine.RandomService, guard.Rule.Chance))
+            {
+                guard.Commit(state, target, portion);
+                if (guard.Rule.Kind is ProtectionKind.Intercept or ProtectionKind.Escort)
+                {
+                    applicationContext.Target = guard.Owner;
+                    applicationContext.ProposedAmount = portion;
+                }
+                else
+                {
+                    applicationContext.ProposedAmount -= portion;
+                    engine.ApplyDirectDamage(state, source, guard.Owner, portion, detail: "分摊");
+                }
+            }
         }
 
         var actualAmount = applicationContext.Target.TakeDamage(applicationContext.ProposedAmount);

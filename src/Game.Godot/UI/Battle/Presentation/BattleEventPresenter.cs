@@ -35,6 +35,24 @@ internal sealed class BattleEventPresenter(
             return;
         }
 
+        if (message is ProtectionEvent protection)
+        {
+            var guard = state.TryGetUnit(protection.GuardId)?.Character.Name ?? protection.GuardId;
+            var ward = state.TryGetUnit(protection.WardId)?.Character.Name ?? protection.WardId;
+            var label = protection.Kind switch
+            {
+                Core.Affix.ProtectionKind.Challenge => "邀战",
+                Core.Affix.ProtectionKind.Share => "分摊",
+                Core.Affix.ProtectionKind.Aura => "护体",
+                _ => "挡刀"
+            };
+            board.PlayProtection(protection, label);
+            AppendLog(protection.Kind == Core.Affix.ProtectionKind.Challenge
+                ? $"{guard} 邀战，{ward} 的攻击必须覆盖他。"
+                : $"{guard} 为 {ward} 发动【{label}】（{protection.Amount} 点）。");
+            return;
+        }
+
         if (message is not BattleFact fact) return;
         var unitName = state.TryGetUnit(fact.UnitId)?.Character.Name ?? fact.UnitId;
         switch (fact.Kind)

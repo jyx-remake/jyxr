@@ -102,6 +102,7 @@ internal sealed class BattleBoardController(
             castSize,
             skill.CanCastAtSelf,
             state.Grid);
+        targets = new BattleProtection(state).Allowed(unit, skill, unit.Position, targets, impactSize);
         var possible = targets.SelectMany(target => BattleEngine.GetImpactPositions(
                 unit.Position, target, skill.ImpactType, impactSize).Where(state.Grid.Contains))
             .ToHashSet();

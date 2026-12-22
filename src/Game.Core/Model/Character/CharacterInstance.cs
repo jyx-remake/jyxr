@@ -23,7 +23,7 @@ public sealed class CharacterInstance
     public int? CurrentHp { get; private set; }
     public int? CurrentMp { get; private set; }
     public int CurrentRage { get; private set; }
-    public BattleAiType AiType { get; private set; } = BattleAiType.Basic;
+    public BattleAiType AiType { get; private set; } = BattleAiType.Autonomous;
 
     public CharacterProjection Projection { get; private set; } = CharacterProjection.Empty;
     public IReadOnlySet<TalentDefinition> EffectiveTalents => Projection.EffectiveTalents;

@@ -23,6 +23,8 @@ public static class BattleCommandFailurePresenter
             BattleCommandFailureReason.NotEnoughMp => "内力不足。",
             BattleCommandFailureReason.NotEnoughRage => "怒气不足。",
             BattleCommandFailureReason.SkillCannotTargetSelf => "该技能不能对自己施展。",
+            BattleCommandFailureReason.Taunted => "受到嘲讽，攻击范围必须覆盖挑衅者。",
+            BattleCommandFailureReason.InvalidTarget => "请选择一名存活的队友。",
             BattleCommandFailureReason.TargetOutOfCastRange => "目标超出施展范围。",
             BattleCommandFailureReason.InvalidItemTarget => "无法对该目标使用物品。",
             BattleCommandFailureReason.ItemCannotTargetEnemy => "物品不能对敌人使用。",

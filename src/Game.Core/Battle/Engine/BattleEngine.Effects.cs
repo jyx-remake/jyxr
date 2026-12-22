@@ -27,7 +27,7 @@ public sealed partial class BattleEngine
     {
         foreach (var target in targets)
         {
-            var hit = ApplySkillDamage(state, source, target, skill);
+            var hit = ApplySkillDamage(state, source, target, skill, targets);
             if (hit.IsHitConfirmed)
             {
                 TriggerHooks(state, HookTiming.OnHitConfirmed, source, context =>
@@ -47,7 +47,8 @@ public sealed partial class BattleEngine
         }
     }
 
-    private BattleSkillHitResolution ApplySkillDamage(BattleState state, BattleUnit source, BattleUnit target, SkillInstance skill)
+    private BattleSkillHitResolution ApplySkillDamage(BattleState state, BattleUnit source, BattleUnit target,
+        SkillInstance skill, IReadOnlyList<BattleUnit> targets)
     {
         var hitCheck = ResolveSkillHit(state, source, target, skill);
         if (hitCheck.IsCancelled)
@@ -73,7 +74,7 @@ public sealed partial class BattleEngine
             resolvedDamageAmount,
             skill,
             result.IsCritical,
-            lifestealRateBonus: damageCalculation.AdditionalLifestealRate);
+            skillTargets: targets, lifestealRateBonus: damageCalculation.AdditionalLifestealRate);
 
         return new BattleSkillHitResolution(
             damageApplication.Target,

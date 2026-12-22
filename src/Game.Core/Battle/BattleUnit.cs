@@ -1,5 +1,6 @@
 using Game.Core;
 using Game.Core.Affix;
+using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 
@@ -35,6 +36,7 @@ public sealed class BattleUnit
         Position = position;
         Facing = facing;
         AiType = character.AiType;
+        BattleStyle = character.Definition.BattleStyle;
 
         var initialMaxHp = MaxHp;
         var initialMaxMp = MaxMp;
@@ -54,6 +56,9 @@ public sealed class BattleUnit
     public BattleFacing Facing { get; internal set; }
 
     public BattleAiType AiType { get; private set; }
+    public BattleAiProfile BattleStyle { get; init; }
+    public BattleAiProfile EffectiveStyle => AiType == BattleAiType.Autonomous
+        ? BattleStyle : BattleAiProfile.Balanced;
 
     public int MaxHp => ResolveMaxHp();
 

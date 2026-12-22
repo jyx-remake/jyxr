@@ -34,6 +34,8 @@ public abstract class CustomAbilityBattleEffectHandler<TParameters>
     public virtual int? EstimateDamage(
         BattleAbilityDamageEstimateContext context,
         TParameters parameters) => null;
+
+    public virtual int? EstimateHealing(BattleUnit source, BattleUnit target, TParameters parameters) => null;
 }
 
 public sealed record BattleAbilityDamageEstimateContext(
@@ -236,7 +238,8 @@ public sealed class CustomBattleEffectRegistry
                 SupportedTimings: new HashSet<HookTiming>(),
                 ExecuteHook: null,
                 ExecuteAbility: context => handler.Execute(context, parsedParameters),
-                EstimateAbilityDamage: context => handler.EstimateDamage(context, parsedParameters));
+                EstimateAbilityDamage: context => handler.EstimateDamage(context, parsedParameters),
+                EstimateAbilityHealing: (source, target) => handler.EstimateHealing(source, target, parsedParameters));
         }
     }
 }
@@ -246,7 +249,8 @@ internal sealed record CustomBattleEffectInvocation(
     IReadOnlySet<HookTiming> SupportedTimings,
     Action<BattleHookContext>? ExecuteHook,
     Action<IBattleAbilityEffectContext>? ExecuteAbility,
-    Func<BattleAbilityDamageEstimateContext, int?>? EstimateAbilityDamage)
+    Func<BattleAbilityDamageEstimateContext, int?>? EstimateAbilityDamage,
+    Func<BattleUnit, BattleUnit, int?>? EstimateAbilityHealing = null)
 {
     public bool SupportsAbility => ExecuteAbility is not null;
 }

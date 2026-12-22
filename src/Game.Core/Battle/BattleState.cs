@@ -5,6 +5,7 @@ namespace Game.Core.Battle;
 public sealed class BattleState
 {
     private readonly List<BattleUnit> _units;
+    internal Dictionary<(BattleUnit, Affix.AffixOrigin, int), (long Round, int Count)> ProtectionUses { get; } = [];
     private List<BattleMessage>? _commandMessages;
     private int _commandDepth;
     private int _effectDepth;

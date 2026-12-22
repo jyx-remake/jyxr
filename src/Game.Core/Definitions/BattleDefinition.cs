@@ -24,6 +24,8 @@ public sealed record BattleDefinition
 
 public sealed record BattleParticipantDefinition
 {
+    public string? AiProfile { get; init; }
+
     public required GridPosition Position { get; init; }
 
     public int Team { get; init; }
@@ -37,6 +39,8 @@ public sealed record BattleParticipantDefinition
 
 public sealed record BattleRandomParticipantDefinition
 {
+    public string? AiProfile { get; init; }
+
     public required GridPosition Position { get; init; }
 
     public int Team { get; init; } = 2;

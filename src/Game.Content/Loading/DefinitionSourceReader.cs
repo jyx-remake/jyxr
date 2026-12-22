@@ -13,6 +13,7 @@ internal static class DefinitionSourceReader
         bool required)
     {
         var sourcePath = Path.Combine(dataDirectoryPath, spec.SourcePath);
+        required &= !spec.Optional;
         var filePaths = spec.SourceKind switch
         {
             ContentTypeSourceKind.File => GetFilePath(sourcePath, spec, dataDirectoryPath, required),

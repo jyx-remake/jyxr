@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>试武录 · 战斗 AI 实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f2eb;color:#1b3532;font:14px/1.65 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:26px}header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:2px solid #163e39;padding-bottom:14px}h1,h2{font-family:serif;font-weight:600;margin:0}
+h1{font-size:29px;letter-spacing:2px}h2{font-size:21px;margin:22px 0 10px}small,p{color:#52645e;margin:6px 0}small{font-size:13px}
+.panel{background:#fffefa;border:1px solid #d9ddd3;border-radius:10px;padding:16px;min-width:0}
+.split{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}
+th,td{padding:5px 9px;border-bottom:1px solid #e6e9e2}th{font-size:12px;color:#51635a}td:first-child,th:first-child{text-align:left}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #bfcac2;padding:5px 10px;border-radius:5px;cursor:pointer}
+tr[data-i]{cursor:pointer}tr[data-i]:hover{background:#f9efe1}tr.on{background:#deede6;color:#115640;font-weight:650}
+#barlist{margin:12px 0}.bar{display:grid;grid-template-columns: minmax(108px,1fr) 1.3fr 45px;gap:10px;align-items:center;margin:7px 0}
+.bar span{text-align:right}i{display:block;background:#e9ede7;border-radius:3px}i b{display:block;height:9px;border-radius:3px;background:#217760}
+em{font-style:normal;color:#a44227}#board{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin:13px 0}
+.cell{background:#eeefe8;aspect-ratio:1.05;border-radius:4px;display:grid;align-content:center;text-align:center;font-weight:600;line-height:1.25}
+.a{background:#1d6757;color:white}.b{background:#a44a31;color:white}.move{outline:3px solid #30a682;outline-offset:-3px}
+.aim{box-shadow:inset 0 0 0 3px #eeaf41}.actor{text-decoration:underline}.cell sub{font-size:11px}
+input{accent-color:#1d6757;flex:1;min-width:95px}button:hover{background:#e8efe8}nav{margin:12px 0}
+#scores{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:12px}#scores div{background:#f4f4ee;padding:7px}
+#scores b{display:block;font-size:17px}.negative{color:#a44227}footer{margin-top:18px;color:#52645e}
+@media(max-width:880px){main{padding:12px}.split{grid-template-columns:1fr}.panel{padding:10px}.cell{font-size:11px}.cell sub{font-size:9px}nav{gap:5px}td,th{padding:5px}h1{font-size:23px}}
+</style>
+<main>
+<header><h1>试武录 · 战斗 AI 实验室</h1><span id="setup"></span></header>
+<h2>一　同装对照</h2>
+<div class="split">
+<section class="panel scroll"><table><thead><tr><th>风格</th><th>胜</th><th>负</th><th>平</th><th>超限</th><th>均距</th><th>移动率</th><th>休息率</th></tr></thead><tbody id="summary"></tbody></table>
+<p>点击风格查看出招与决策。均距按每次行动落点到最近敌人的格距计算。</p></section>
+<section class="panel"><strong id="profile"></strong><div id="barlist"></div><small id="params"></small></section>
+</div>
+<h2>二　决策回放</h2>
+<nav><select aria-label="风格" id="style"></select><button id="prev">上一步</button><input aria-label="行动序号" type="range" min="0" id="step"><button id="next">下一步</button><b id="count"></b></nav>
+<div class="split">
+<section class="panel"><strong id="actor"></strong><div id="board"></div>
+<p>行动前站位 · 下划线为行动者，绿框为落点，金框为施法格。格内数字为生命值。</p>
+<div id="info"></div><p id="blocked"></p></section>
+<section class="panel"><strong id="label"></strong>
+<div class="scroll"><table><thead><tr><th>招式</th><th>落点</th><th>施法格</th><th>倍率</th><th>总分</th></tr></thead><tbody id="options"></tbody></table></div>
+<p>首行为实际选择，优先列出各招最优方案。点击任一行查看评分。</p></section>
+</div>
+<section class="panel" style="margin-top:16px"><strong id="detail"></strong><div id="scores"></div></section>
+<footer id="note"></footer></main>
+<script>
+const {scenario:s,reports:r}=/*DATA*/;
+const $=id=>document.getElementById(id), txt=(id,t)=>$(id).textContent=t;
+const pct=(v,n)=>(100*v/Math.max(1,n)).toFixed(1)+'%', xy=p=>p?p.x+','+p.y:'—';
+let current, frame;
+function row(parent,i,values,click){
+ const tr=$(parent).insertRow(); tr.dataset.i=i; tr.tabIndex=0;
+ for(const value of values)tr.insertCell().textContent=value;
+ tr.onclick=()=>click(i);tr.onkeydown=e=>{if(e.key==='Enter')tr.click()};
+}
+function highlight(id,i){[...$(id).rows].forEach((el,j)=>el.classList.toggle('on',i===j))}
+txt('setup',(s.characterId||s.fighter.name)+'  /  '+s.teamSize+' 对 '+s.teamSize+'　对手「'+s.opponent+'」　每组 '+s.pairs*2+' 场');
+txt('note','每个种子交换双方阵营各打一场，回放中 '+(s.traceTeam===1?'A':'B')+' 队为测试方。起始种子 '+s.seed+'，单局最多 '+s.actionLimit+' 次行动。超限单列。模拟关闭经验成长。');
+r.forEach((p,i)=>{
+ $('style').add(new Option(p.style.id,i));
+ row('summary',i,[p.style.id,p.wins,p.losses,p.draws,p.timeouts,p.meanDistance.toFixed(2),pct(p.moves,p.actions),pct(p.skills['休息']||0,p.actions)],select);
+});
+function select(i){
+ current=r[i];$('style').value=i;highlight('summary',i);
+ const p=current.style;
+ txt('profile',p.id+' · 测试方 '+current.actions+' 次行动');
+ $('barlist').replaceChildren();
+ for(const [name,n] of Object.entries(current.skills).sort((a,b)=>b[1]-a[1])){
+  const el=document.createElement('div');el.className='bar';
+  const bar=document.createElement('i'),fill=document.createElement('b'),count=document.createElement('span');
+  fill.style.width=pct(n,current.actions);bar.append(fill);count.textContent=n;el.append(name,bar,count);$('barlist').append(el);
+ }
+ txt('params','进攻 '+p.attack+'　生存 '+p.survival+'　击杀 '+p.kill+'　群攻 '+p.areaAttack+'　控制 '+p.control+'　辅助 '+p.support+'　保护 '+p.protection+'　节约 '+p.resourceSaving+'　偏好距离 '+(p.preferredDistance||'自动')+'　休息阈值 '+p.restHpPercent+'%');
+ $('step').max=Math.max(0,current.trace.length-1);show(0);
+}
+function show(i){
+ $('step').value=i;frame=current.trace[+$('step').value];
+ if(!frame){txt('actor','开战时已结束');return}
+ const a=frame.board.find(u=>u.id===frame.actor);
+ txt('count',frame.turn+' / '+current.trace.length);
+ txt('actor',frame.actor+' · '+frame.style+'　生命 '+a.hp+'　内力 '+a.mp+'　怒气 '+a.rage);
+ txt('label','共 '+frame.candidates+' 个候选 · 展示 '+frame.rows.length+' 个');
+ const reasons={Cooldown:'冷却',Disabled:'禁用',NotEnoughMp:'内力不足',NotEnoughRage:'怒气不足'};
+ txt('blocked',frame.blocked.length?'不可用　'+frame.blocked.map(b=>b.id+'（'+(reasons[b.status]||b.status)+(b.remainingCooldown||'')+'）').join('、'):'当前没有因冷却、禁用或资源不足而受限的招式。');
+ $('options').replaceChildren();
+ frame.rows.forEach(({plan:p,preference,score},j)=>row('options',j,[p.mainAction.skillId||'休息',xy(p.moveDestination),xy(p.mainAction.targetPosition),preference,score.total.toFixed(2)],inspect));
+ inspect(0);
+}
+function inspect(j){
+ highlight('options',j);const {plan:p,score:q,evaluation:e,targets}=frame.rows[j];
+ $('board').replaceChildren();
+ for(let y=0;y<4;y++)for(let x=0;x<11;x++){
+  const key=x+','+y, u=frame.board.find(v=>xy(v.position)===key), cell=document.createElement('div');
+  cell.className='cell';cell.title=key;
+  if(u){cell.classList.add(u.id[0].toLowerCase());if(u.id===frame.actor)cell.classList.add('actor');
+    const hp=document.createElement('sub');hp.textContent=u.hp;cell.append(u.id,hp)}
+  if(key===xy(p.moveDestination))cell.classList.add('move');
+  if(key===xy(p.mainAction.targetPosition))cell.classList.add('aim');
+  $('board').append(cell);
+ }
+ txt('info','主要目标 '+(targets?.join('、')||'—')+'　预估对敌伤害 '+e.enemyDamage+'　预估误伤 '+e.allyDamage);
+ txt('detail',(j?'候选方案':'实际选择')+' · '+(p.mainAction.skillId||'休息')+'　总分 '+q.total.toFixed(2));
+ $('scores').replaceChildren();
+ for(const [key,label] of Object.entries({attack:'伤害',finish:'追击与击杀',area:'群攻',control:'控制',support:'辅助',preference:'武学偏好',friendlyFire:'误伤',resource:'消耗',danger:'危险',distance:'距离',protection:'保护',rest:'休息'})){
+  const el=document.createElement('div'),b=document.createElement('b');b.textContent=q[key].toFixed(2);
+  if(q[key]<0)b.className='negative';el.append(label,b);$('scores').append(el);
+ }
+}
+$('style').onchange=e=>select(+e.target.value);$('step').oninput=e=>show(+e.target.value);
+$('next').onclick=()=>show(+$('step').value+1);$('prev').onclick=()=>show(+$('step').value-1);
+select(0);
+</script></html>

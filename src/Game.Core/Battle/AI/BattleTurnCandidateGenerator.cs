@@ -7,6 +7,7 @@ namespace Game.Core.Battle;
 public sealed class BattleTurnCandidateGenerator
 {
     private readonly BattleEngine _engine;
+    internal BattleEngine Engine => _engine;
     private readonly IReadOnlyList<IBattleSkillAiScorer> _skillScorers;
 
     public BattleTurnCandidateGenerator(
@@ -37,6 +38,7 @@ public sealed class BattleTurnCandidateGenerator
             .Where(other => other.IsAlive && state.AreEnemies(unit, other))
             .Select(static other => other.Position)
             .ToArray();
+        var protection = new BattleProtection(state);
         var candidates = new List<BattleTurnCandidate>();
 
         foreach (var (destination, moveCost) in reachablePositions)
@@ -47,102 +49,45 @@ public sealed class BattleTurnCandidateGenerator
                 foreach (var preparedSkill in preparedSkills)
                 {
                     var skill = preparedSkill.Skill;
-                    foreach (var target in BattleSkillTargeting.EnumerateCastTargets(
+                    var cells = BattleSkillTargeting.EnumerateCastTargets(
                                  destination,
                                  preparedSkill.CastSize,
                                  skill.CanCastAtSelf,
-                                 state.Grid))
+                                 state.Grid);
+                    foreach (var target in protection.Allowed(unit, skill, destination, cells, preparedSkill.ImpactSize))
                     {
-                        var impactedPositions = BattleEngine.GetImpactPositions(
-                                destination,
-                                target,
-                                skill.ImpactType,
-                                preparedSkill.ImpactSize)
-                            .Where(state.Grid.Contains)
-                            .ToHashSet();
-						var targets = BattleSkillTargeting.ResolveEffectiveTargets(
-							state,
-							unit,
-							skill,
-							impactedPositions);
-                        if (targets.Count == 0 || targets.All(targetUnit => !state.AreEnemies(unit, targetUnit)))
-                        {
+                        var impact = BattleEngine.GetImpactPositions(
+                            destination, target, skill.ImpactType, preparedSkill.ImpactSize);
+                        var targets = BattleSkillTargeting.ResolveEffectiveTargets(state, unit, skill, impact, destination);
+                        if (skill is not SpecialSkillInstance && !targets.Any(t => state.AreEnemies(unit, t)))
                             continue;
-                        }
 
-                        var evaluation = preparedSkill.Scorer.Score(new BattleSkillAiContext(
-                            state,
-                            unit,
-                            skill,
-                            destination,
-                            target,
-                            targets));
-                        if (skill is SpecialSkillInstance && evaluation.EnemyDamage <= 0)
-                        {
+                        var context = new BattleSkillAiContext(state, unit, skill, destination, target, targets)
+                            { Protection = protection };
+                        var evaluation = preparedSkill.Scorer.Score(context).WithBuffs(context);
+                        var support = skill is SpecialSkillInstance { Definition.Intent: SpecialSkillIntent.Support };
+                        if (support ? evaluation.Support <= 0 :
+                            evaluation.EnemyDamage <= 0 && evaluation.Control <= 0)
                             continue;
-                        }
+
                         candidates.Add(new BattleTurnCandidate(
                             new BattleTurnPlan(unit.Id, destination, BattleMainActionPlan.CastSkill(skill.Id, target)),
-                            Score: 0d,
-                            evaluation.EnemyDamage,
-                            evaluation.AllyDamage,
-                            evaluation.EnemyKills,
-                            evaluation.AllyKills,
-                            evaluation.EnemyHitCount,
-                            DistanceToNearestEnemy: distanceToNearestEnemy,
-                            MoveCost: moveCost));
+                            distanceToNearestEnemy, moveCost, evaluation, preparedSkill.Preference,
+                            preparedSkill.MpCost, skill.RageCost, targets, support)
+                        {
+                            Attraction = support ? 0 : protection.Attraction(unit, skill, destination, targets)
+                        });
                     }
                 }
             }
 
             if (options.AllowRestCandidates)
-            {
                 candidates.Add(new BattleTurnCandidate(
                     new BattleTurnPlan(unit.Id, destination, BattleMainActionPlan.Rest()),
-                    Score: 0d,
-                    EnemyDamage: 0,
-                    AllyDamage: 0,
-                    EnemyKills: 0,
-                    AllyKills: 0,
-                    EnemyHitCount: 0,
-                    DistanceToNearestEnemy: distanceToNearestEnemy,
-                    MoveCost: moveCost));
-            }
+                    distanceToNearestEnemy, moveCost, BattleSkillAiEvaluation.Empty));
         }
-
         return candidates;
     }
-
-    public BattleTurnPlan? CreateRandomSupportSpecialSkillPlan(
-        BattleState state,
-        string unitId,
-        GridPosition destination)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentException.ThrowIfNullOrWhiteSpace(unitId);
-
-        var unit = state.GetUnit(unitId);
-        var skills = unit.Character.GetSpecialSkills()
-            .Where(skill =>
-                skill.IsActive &&
-                skill.Definition.Intent == SpecialSkillIntent.Support &&
-                skill.CanCastAtSelf &&
-                _engine.EvaluateSkillAvailability(state, unit.Id, skill).IsAvailable)
-            .ToArray();
-        if (skills.Length == 0)
-        {
-            return null;
-        }
-
-        var skill = skills[_engine.RandomService.Next(0, skills.Length)];
-        return new BattleTurnPlan(
-            unit.Id,
-            destination,
-            BattleMainActionPlan.CastSkill(skill.Id, destination));
-    }
-
-    internal bool ShouldUseSupportSpecialSkill() =>
-        _engine.RandomService.Next(0, 2) == 0;
 
     private IReadOnlyList<PreparedSkill> PrepareSkills(
         BattleState state,
@@ -157,13 +102,11 @@ public sealed class BattleTurnCandidateGenerator
                 continue;
             }
 
-            if (skill is SpecialSkillInstance specialSkill &&
-                specialSkill.Definition.Intent != SpecialSkillIntent.Offensive)
-            {
-                continue;
-            }
+            if (unit.EffectiveStyle.Support == 0 &&
+                skill is SpecialSkillInstance { Definition.Intent: SpecialSkillIntent.Support }) continue;
 
-            if (!_engine.EvaluateSkillAvailability(state, unit.Id, skill).IsAvailable)
+            var availability = _engine.EvaluateSkillAvailability(state, unit.Id, skill);
+            if (!availability.IsAvailable)
             {
                 continue;
             }
@@ -176,7 +119,7 @@ public sealed class BattleTurnCandidateGenerator
 
             preparedSkills.Add(new PreparedSkill(
                 skill,
-                scorer,
+                scorer, availability.MpCost, unit.EffectiveStyle.Preference(skill),
                 BattleSkillTargeting.ResolveEffectiveCastSize(unit, skill),
                 BattleSkillTargeting.ResolveEffectiveImpactSize(unit, skill)));
         }
@@ -194,6 +137,7 @@ public sealed class BattleTurnCandidateGenerator
     private sealed record PreparedSkill(
         SkillInstance Skill,
         IBattleSkillAiScorer Scorer,
+        int MpCost, double Preference,
         int CastSize,
         int ImpactSize);
 }

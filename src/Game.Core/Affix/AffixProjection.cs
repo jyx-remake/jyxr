@@ -43,6 +43,8 @@ public sealed record ActiveHookEntry(
 
 public sealed class AffixProjection
 {
+    public IReadOnlyList<ActiveAffixEntry> Protections { get; init; } = [];
+
     public static AffixProjection Empty { get; } = new(
         new HashSet<TraitId>(),
         new ReadOnlyDictionary<HookTiming, IReadOnlyList<ActiveHookEntry>>(new Dictionary<HookTiming, IReadOnlyList<ActiveHookEntry>>()),

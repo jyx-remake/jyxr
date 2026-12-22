@@ -37,6 +37,9 @@ internal sealed class BattleSkillPresentationController(
                     presentation.SkillCast.ResolvedSkillId, StringComparison.Ordinal):
                 presentation.EnqueueSkillName(() => eventPresenter().PresentImmediate(fact));
                 return true;
+            case ProtectionEvent protection:
+                presentation.EnqueueImpact(() => eventPresenter().PresentImmediate(protection));
+                return true;
             case BattleCue { Kind: BattleCueKind.SpeechRequested } cue:
                 presentation.EnqueueImpact(() => eventPresenter().PresentImmediate(cue));
                 return true;

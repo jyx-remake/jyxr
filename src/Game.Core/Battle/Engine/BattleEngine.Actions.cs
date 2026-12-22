@@ -41,6 +41,17 @@ public sealed partial class BattleEngine
                 command.Messages);
         }
 
+        var cells = BattleSkillTargeting.EnumerateCastTargets(unit.Position,
+            BattleSkillTargeting.ResolveEffectiveCastSize(unit, skill), skill.CanCastAtSelf, state.Grid);
+        var size = BattleSkillTargeting.ResolveEffectiveImpactSize(unit, skill);
+        var protection = new BattleProtection(state);
+        if (BattleProtection.IsEscort(skill) && !protection.CanEscort(unit, target))
+            return BattleCommandResult<BattleActionResult>.Failed(BattleCommandFailureReason.InvalidTarget, command.Messages);
+        var forced = protection.Forced(unit, skill, unit.Position, cells, size);
+        if (forced != null && !BattleEngine.GetImpactPositions(unit.Position, target, skill.ImpactType, size)
+                .Contains(forced.Owner.Position))
+            return BattleCommandResult<BattleActionResult>.Failed(BattleCommandFailureReason.Taunted, command.Messages);
+
         var mpCost = ResolveSkillMpCostExecute(state, unit, skill);
         if (unit.Mp < mpCost)
         {
@@ -50,6 +61,10 @@ public sealed partial class BattleEngine
         }
 
         var resolvedSkill = _legendSkillResolver.Resolve(_legendSkillsProvider(skill.Id), skill, _random);
+        // A random legend with a different footprint must not bypass a committed challenge.
+        if (forced != null && !GetImpactPositions(unit.Position, target, resolvedSkill.ImpactType,
+                BattleSkillTargeting.ResolveEffectiveImpactSize(unit, resolvedSkill)).Contains(forced.Owner.Position))
+            resolvedSkill = skill;
         var resolvedSpecialSkill = resolvedSkill as SpecialSkillInstance;
         var skillCastInfo = BattleSkillCastInfo.Create(skill, resolvedSkill);
 
@@ -75,6 +90,7 @@ public sealed partial class BattleEngine
             return BattleCommandResult<BattleActionResult>.Failed(reason, command.Messages);
         }
 
+        forced?.Commit(state, unit, 0);
         TriggerHooks(state, HookTiming.BeforeSkillCast, unit, context =>
         {
             context.Source = unit;

@@ -11,13 +11,14 @@ public sealed class BattleDamageEstimator
         _damageCalculator = damageCalculator ?? new BattleDamageCalculator();
     }
 
-    public BattleDamageEstimate Estimate(BattleUnit source, BattleUnit target, SkillInstance skill)
+    public BattleDamageEstimate Estimate(BattleUnit source, BattleUnit target, SkillInstance skill,
+        BattleRuleSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(skill);
 
-        var result = _damageCalculator.EstimateSkillDamage(new BattleDamageContext(source, target, skill));
+        var result = _damageCalculator.EstimateSkillDamage(new BattleDamageContext(source, target, skill, settings));
         var multiplier = BattleDamageRules.GetSkillDamageMultiplier(source, target);
         var damage = (int)Math.Floor(result.Amount * multiplier);
         return new BattleDamageEstimate(

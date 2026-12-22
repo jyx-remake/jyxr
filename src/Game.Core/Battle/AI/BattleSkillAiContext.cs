@@ -9,4 +9,7 @@ public sealed record BattleSkillAiContext(
     SkillInstance Skill,
     GridPosition MoveDestination,
     GridPosition TargetPosition,
-    IReadOnlyList<BattleUnit> Targets);
+    IReadOnlyList<BattleUnit> Targets)
+{
+    internal BattleProtection? Protection { get; init; }
+}

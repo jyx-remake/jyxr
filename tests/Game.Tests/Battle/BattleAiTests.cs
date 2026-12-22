@@ -253,7 +253,10 @@ public sealed class BattleAiTests
             string.Empty,
             Speech: null,
             Buffs: [],
-            Effects: []);
+            Effects: [
+                new AddRageBattleEffectDefinition(new SelfBattleUnitSelectorDefinition(), 4),
+                new AddHpBattleEffectDefinition(new SelfBattleUnitSelectorDefinition(), 50)
+            ]);
         var enemy = CreateUnit(
             "enemy",
             team: 2,

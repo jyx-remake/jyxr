@@ -19,6 +19,7 @@
     <Project Path="tests/Game.Expressions.Tests/Game.Expressions.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/BattleAiLab/BattleAiLab.csproj" />
     <Project Path="tools/StoryXmlConverter/StoryXmlConverter.csproj" />
   </Folder>
 </Solution>

@@ -35,7 +35,8 @@ public static class BattleSkillTargeting
         BattleState state,
         BattleUnit source,
         SkillInstance skill,
-        IReadOnlySet<GridPosition> impactedPositions)
+        IReadOnlySet<GridPosition> impactedPositions,
+        GridPosition? projectedSource = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(source);
@@ -43,7 +44,8 @@ public static class BattleSkillTargeting
         ArgumentNullException.ThrowIfNull(impactedPositions);
 
         return state.Units
-            .Where(targetUnit => targetUnit.IsAlive && impactedPositions.Contains(targetUnit.Position))
+            .Where(targetUnit => targetUnit.IsAlive && impactedPositions.Contains(
+                targetUnit == source ? projectedSource ?? source.Position : targetUnit.Position))
             .Where(targetUnit =>
                 !string.Equals(targetUnit.Id, source.Id, StringComparison.Ordinal) ||
                 skill.CanImpactSelf)

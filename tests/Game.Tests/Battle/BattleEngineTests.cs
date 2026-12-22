@@ -4781,6 +4781,129 @@ public sealed class BattleEngineTests
         return skill;
     }
 
+    private static (BattleState State, BattleEngine Engine, BattleUnit Actor, BattleUnit Ward, BattleUnit Guard,
+        SkillInstance Skill) ProtectionFight(SkillImpactType shape, params ProtectionAffix[] rules)
+    {
+        var strike = TestContentFactory.CreateExternalSkill("strike", powerBase: 10, impactType: shape,
+            impactSize: 3, castSize: 4);
+        var actor = CreateUnit("actor", 1, new(0, 0), maxMp: 500,
+            stats: new Dictionary<StatType, int> { [StatType.Quanzhang] = 100, [StatType.Bili] = 120 },
+            externalSkills: [new InitialExternalSkillEntryDefinition(strike, 1)]);
+        var ward = CreateUnit("ward", 2, new(2, 0), maxHp: 5000);
+        var guard = CreateUnit("guard", 2, new(3, 0), maxHp: 5000,
+            talents: [new TalentDefinition { Id = "guard", Name = "guard", Affixes = rules }]);
+        var state = new BattleState(new BattleGrid(11, 4), [actor, ward, guard]);
+        actor.ActionGauge = 100;
+        var engine = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(.5)), random: new FixedRandomService(.5));
+        Assert.True(engine.BeginAction(state, actor.Id).Success);
+        return (state, engine, actor, ward, guard, actor.Character.GetExternalSkills().Single());
+    }
+
+    [Theory]
+    [InlineData(ProtectionKind.Intercept)]
+    [InlineData(ProtectionKind.Share)]
+    [InlineData(ProtectionKind.Aura)]
+    public void Protection_AppliesOnceAndConservesDamage(ProtectionKind kind)
+    {
+        var (state, engine, actor, ward, guard, skill) = ProtectionFight(SkillImpactType.Single,
+            new ProtectionAffix(kind, Ratio: .4), new ProtectionAffix(kind, Ratio: .1));
+        int raw = new BattleDamageCalculator(new FixedRandomService(.5))
+            .CalculateSkillDamage(new BattleDamageContext(actor, ward, skill)).Amount;
+        var result = engine.CastSkill(state, actor.Id, skill, ward.Position);
+        var evt = Assert.Single(result.Messages.OfType<ProtectionEvent>());
+        Assert.Equal(kind, evt.Kind);
+        Assert.Equal((int)(raw * .4), evt.Amount);
+        Assert.Equal(kind == ProtectionKind.Aura ? 0 : evt.Amount, guard.MaxHp - guard.Hp);
+        Assert.Equal(kind == ProtectionKind.Intercept ? 0 : raw - evt.Amount, ward.MaxHp - ward.Hp);
+    }
+
+    [Fact]
+    public void Protection_AreaCannotInterceptBoth()
+    {
+        var (state, engine, actor, ward, guard, skill) = ProtectionFight(SkillImpactType.Square,
+            new ProtectionAffix(ProtectionKind.Intercept, Limit: 1));
+        var result = engine.CastSkill(state, actor.Id, skill, ward.Position);
+        Assert.Empty(result.Messages.OfType<ProtectionEvent>());
+        Assert.True(guard.Hp < guard.MaxHp && ward.Hp < ward.MaxHp);
+    }
+
+    [Fact]
+    public void Protection_ChallengeEnforcesManualAndAiTargetsBeforeCost()
+    {
+        var (state, engine, actor, ward, guard, skill) = ProtectionFight(SkillImpactType.Single,
+            new ProtectionAffix(ProtectionKind.Challenge, Range: 6, Limit: 1));
+        var gen = new BattleTurnCandidateGenerator(engine);
+        var choices = gen.Generate(state, actor.Id, new(AllowRestCandidates: false, AllowMovement: false));
+        Assert.NotEmpty(choices);
+        Assert.All(choices, c => Assert.Equal(guard.Position, c.Plan.MainAction.TargetPosition));
+        var mp = actor.Mp;
+        var bad = engine.CastSkill(state, actor.Id, skill, ward.Position);
+        Assert.Equal(BattleCommandFailureReason.Taunted, bad.Failure?.Reason);
+        Assert.Equal(mp, actor.Mp);
+        var ok = engine.CastSkill(state, actor.Id, skill, guard.Position);
+        Assert.Single(ok.Messages.OfType<ProtectionEvent>());
+        var cells = new HashSet<GridPosition> { ward.Position, guard.Position };
+        Assert.Equal(2, new BattleProtection(state).Allowed(actor, skill, actor.Position, cells, 0).Count);
+    }
+
+    [Fact]
+    public void Protection_EscortUsesBuffSourceAndExpiresAfterOneAttack()
+    {
+        var (state, engine, actor, ward, guard, skill) = ProtectionFight(SkillImpactType.Single);
+        var buff = new BuffDefinition { Id = "escort", Name = "escort", IsDebuff = false,
+            Affixes = [new ProtectionAffix(ProtectionKind.Escort, Limit: 1)] };
+        ward.TryApplyBuff(new BattleBuffInstance(buff, 1, 2, guard.Id, state.ActionSerial));
+        var estimate = new DamageSkillAiScorer().Score(new BattleSkillAiContext(state, actor,
+            skill, actor.Position, ward.Position, [ward]));
+        Assert.True(estimate.EnemyDamage > 0);
+        Assert.True(ward.HasBuff("escort"));
+        var result = engine.CastSkill(state, actor.Id, skill, ward.Position);
+        Assert.Equal(guard.Id, Assert.Single(result.Messages.OfType<ProtectionEvent>()).GuardId);
+        Assert.False(ward.HasBuff("escort"));
+        Assert.Equal(ward.MaxHp, ward.Hp);
+        Assert.True(guard.Hp < guard.MaxHp);
+    }
+
+    [Fact]
+    public void Protection_SoftTauntImprovesAttackScoreButKeepsOtherTargets()
+    {
+        var (state, engine, actor, ward, guard, _) = ProtectionFight(SkillImpactType.Single,
+            new ProtectionAffix(ProtectionKind.Taunt, Range: 4, Ratio: .5));
+        var choices = new BattleTurnCandidateGenerator(engine).Generate(state, actor.Id,
+            new(AllowRestCandidates: false, AllowMovement: false));
+        Assert.Contains(choices, c => c.Plan.MainAction.TargetPosition == ward.Position && c.Attraction == 0);
+        Assert.Contains(choices, c => c.Plan.MainAction.TargetPosition == guard.Position && c.Attraction == .5);
+    }
+
+    [Fact]
+    public void Protection_StunDisablesGuardAndUnreachableChallengeDoesNotLockAttack()
+    {
+        var (state, engine, actor, ward, guard, skill) = ProtectionFight(SkillImpactType.Single,
+            new ProtectionAffix(ProtectionKind.Challenge, Range: 1),
+            new ProtectionAffix(ProtectionKind.Intercept));
+        var cells = new HashSet<GridPosition> { ward.Position, guard.Position };
+        Assert.Equal(2, new BattleProtection(state).Allowed(actor, skill, actor.Position, cells, 0).Count);
+        guard.TryApplyBuff(new BattleBuffInstance(new BuffDefinition { Id = "晕眩", Name = "晕眩", IsDebuff = true },
+            1, 2, actor.Id, state.ActionSerial));
+        var result = engine.CastSkill(state, actor.Id, skill, ward.Position);
+        Assert.True(result.Success);
+        Assert.Empty(result.Messages.OfType<ProtectionEvent>());
+        Assert.True(ward.Hp < ward.MaxHp);
+    }
+
+    [Fact]
+    public void Protection_RejectsInvalidModData()
+    {
+        foreach (var p in new[] { new ProtectionAffix(ProtectionKind.Share, Ratio: 1.2),
+            new ProtectionAffix(ProtectionKind.Aura, Range: -1), new ProtectionAffix(ProtectionKind.Escort),
+            new ProtectionAffix(ProtectionKind.Intercept, Allies: ["missing"]) })
+        {
+            var talent = new TalentDefinition { Id = "bad", Name = "bad", Affixes = [p] };
+            Assert.Throws<InvalidOperationException>(() => new Game.Content.Loading.JsonContentLoader()
+                .LoadFromPackage(new Game.Content.Loading.ContentPackage { Talents = [talent] }));
+        }
+    }
+
     private static BattleUnit CreateUnit(
         string id,
         int team,

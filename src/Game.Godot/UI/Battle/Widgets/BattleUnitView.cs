@@ -109,6 +109,25 @@ public partial class BattleUnitView : Node2D
 		completed?.Invoke();
 	}
 
+	public void PlayIntercept(Vector2 displacement)
+	{
+		// Animate only a sprite echo. The board, hit area and movement tweens keep their anchors.
+		var echo = new Sprite2D
+		{
+			Texture = _sprite.Texture, Hframes = _sprite.Hframes, Vframes = _sprite.Vframes,
+			Frame = _sprite.Frame, FlipH = _sprite.FlipH, Offset = _sprite.Offset,
+			Transform = _sprite.Transform, Modulate = new Color(1f, 0.88f, 0.52f, 0.85f)
+		};
+		AddChild(echo);
+		var home = echo.Position;
+		var tween = echo.CreateTween();
+		tween.TweenProperty(echo, "position", home + displacement.LimitLength(
+			Mathf.Max(0, displacement.Length() - 24)), 0.09);
+		tween.TweenProperty(echo, "position", home, 0.19).SetDelay(0.05);
+		tween.Parallel().TweenProperty(echo, "modulate:a", 0f, 0.24);
+		tween.TweenCallback(Callable.From(echo.QueueFree));
+	}
+
 	public void PlayHit(Action? completed = null)
 	{
 		TravelAnimation("hit");

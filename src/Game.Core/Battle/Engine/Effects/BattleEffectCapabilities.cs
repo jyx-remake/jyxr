@@ -71,6 +71,7 @@ public interface IDamageApplicationEffectContext : IBattleEffectContext
 
 internal interface IDamageApplicationRuntimeContext : IDamageApplicationEffectContext
 {
+    bool AlreadyShared { get; set; }
     int ApplyDirectDamage(BattleUnit target, int amount, string? detail = null);
     int ApplyHpRecovery(BattleUnit target, int amount, string? detail = null);
     int ApplyMpDamage(BattleUnit target, int amount, string? detail = null);

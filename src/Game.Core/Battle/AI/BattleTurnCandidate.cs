@@ -2,11 +2,14 @@ namespace Game.Core.Battle;
 
 public sealed record BattleTurnCandidate(
     BattleTurnPlan Plan,
-    double Score,
-    int EnemyDamage,
-    int AllyDamage,
-    int EnemyKills,
-    int AllyKills,
-    int EnemyHitCount,
     int DistanceToNearestEnemy,
-    int MoveCost);
+    int MoveCost,
+    BattleSkillAiEvaluation Evaluation,
+    double Preference = 1,
+    int MpCost = 0,
+    int RageCost = 0,
+    IReadOnlyList<BattleUnit>? Targets = null,
+    bool IsSupport = false)
+{
+    public double Attraction { get; init; }
+}

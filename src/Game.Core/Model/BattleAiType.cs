@@ -6,4 +6,5 @@ public enum BattleAiType
     Training,
     AttackOnly,
     RestOnly,
+    Autonomous,
 }

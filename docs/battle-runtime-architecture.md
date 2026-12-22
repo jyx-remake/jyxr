@@ -27,6 +27,18 @@ Presentation 负责与 UI 引擎无关的交互状态和展示流程；Godot 负
 
 `BattleUnit` 继续直接引用 `CharacterInstance`，战斗成长立即写入角色实例。
 
+## 团队承伤
+
+[承伤与护卫配置](battle-protection.md)列出规则、示例与复测方法。战斗状态保存各词缀的触发次数。手动选格与 AI 共用 `BattleProtection` 的嘲讽限制，伤害预测和实际结算共用保护方案。表现层消费 `ProtectionEvent`，不改变逻辑坐标。
+
+## 自动行动
+
+人物与单场参战位通过 `aiProfile` 引用风格。Content 装配模板和偏好，Application 将本场风格交给 `BattleUnit`。只有“自主”使用这份风格，玩家指令单独随人物存档。手动操作不经过 AI。
+
+`BattleTurnCandidateGenerator` 按可达位置、可用技能和施法格生成候选。目标解析可以传入预想落点，评分时不改动棋盘。`BattleAiScoring` 每次决策收集当前威胁并计算分项。`BasicEnemyBattleAgent.Decide` 单次遍历选优，`Explain` 用相同比较规则返回有序候选。两者不抽取战斗随机数。实际移动、施法与休息仍由 `BattleEngine` 校验并结算。
+
+参数范围、估算边界与无界面模拟见[战斗 AI 作者指南](battle-ai.md)。
+
 ## 命令与消息
 
 所有改变状态的引擎命令返回 `BattleCommandResult<T>`：

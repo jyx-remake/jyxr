@@ -290,6 +290,41 @@ public partial class BattleBoardView : Control
 		return effectView.PlayAsync(skillAnimation);
 	}
 
+	public void PlayProtection(ProtectionEvent protection, string label)
+	{
+		if (!_unitViews.TryGetValue(protection.GuardId, out var guard) ||
+			!_unitViews.TryGetValue(protection.WardId, out var ward)) return;
+		var taunt = protection.Kind == Core.Affix.ProtectionKind.Challenge;
+		PlayFloatText(guard.UnitId, label, taunt ? BattleFloatTextStyle.Harmful : BattleFloatTextStyle.Special);
+		var color = protection.Kind switch
+		{
+			Core.Affix.ProtectionKind.Challenge => new Color("ff6041"),
+			Core.Affix.ProtectionKind.Share => new Color("57e7dc"),
+			Core.Affix.ProtectionKind.Aura => new Color("96c9ff"),
+			_ => new Color("ffda70")
+		};
+		var offset = Vector2.Up * 38;
+		var start = guard.Position + offset;
+		var end = ward.Position + offset;
+		var arc = new Line2D { Width = 3, DefaultColor = color, Antialiased = true };
+		_effectLayer.AddChild(arc);
+		for (int i = 0; i <= 16; i++)
+		{
+			float t = i / 16f;
+			arc.AddPoint(start.Lerp(end, t) + Vector2.Up * (18 * Mathf.Sin(t * Mathf.Pi)));
+		}
+		var ring = new Line2D { Width = 3, DefaultColor = color, Antialiased = true, Position = end };
+		arc.AddChild(ring);
+		for (int i = 0; i <= 32; i++)
+			ring.AddPoint(Vector2.Right.Rotated(Mathf.Tau * i / 32) * new Vector2(30, 38));
+		var tween = arc.CreateTween();
+		tween.TweenProperty(ring, "scale", Vector2.One * 1.25f, 0.32);
+		tween.Parallel().TweenProperty(arc, "modulate:a", 0f, 0.32).SetDelay(0.08);
+		tween.TweenCallback(Callable.From(arc.QueueFree));
+		if (protection.Kind is Core.Affix.ProtectionKind.Intercept or Core.Affix.ProtectionKind.Escort)
+			guard.PlayIntercept(ward.Position - guard.Position);
+	}
+
 	public void PlayFloatText(string unitId, string text, BattleFloatTextStyle style)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(unitId);

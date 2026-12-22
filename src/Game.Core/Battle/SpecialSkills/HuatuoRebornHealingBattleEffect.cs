@@ -20,6 +20,9 @@ public sealed class HuatuoRebornHealingBattleEffectHandler
         }
     }
 
+    public override int? EstimateHealing(BattleUnit source, BattleUnit target, HuatuoRebornHealingBattleEffectParameters parameters) =>
+        (int)((source.GetStat(StatType.Gengu) + source.GetStat(StatType.Fuyuan)) * 10 + target.MaxHp * .2);
+
     private static double Lerp(double minimum, double maximum, double amount) =>
         minimum + (maximum - minimum) * amount;
 }

@@ -13,6 +13,20 @@ public sealed class BattleServiceTests
     private const string ZhenlongAccessoryId = "zhenlong_accessory";
 
     [Fact]
+    public void BuildBattleState_ParticipantProfileDoesNotChangeCharacter()
+    {
+        var battle = CreateFixedPlayerBattle();
+        var session = CreateSession(battle with
+        {
+            Participants = [battle.Participants[0], battle.Participants[1] with { AiProfile = "狂战" }]
+        });
+        var state = session.BattleService.BuildBattleState(new OrdinaryBattleRequest(battle.Id, []));
+        var enemy = Assert.Single(state.Units.Where(u => u.Team == 2));
+        Assert.Equal("狂战", enemy.EffectiveStyle.Id);
+        Assert.Equal("均衡", enemy.Character.Definition.BattleStyle.Id);
+    }
+
+    [Fact]
     public void BuildBattleState_AllowsFixedPlayerBattleWithoutSelectedCharacters()
     {
         var session = CreateSession(CreateFixedPlayerBattle());

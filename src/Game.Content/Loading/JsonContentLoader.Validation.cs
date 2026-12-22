@@ -544,6 +544,8 @@ public sealed partial class JsonContentLoader
             var occupiedPositions = new HashSet<GridPosition>();
             foreach (var participant in battle.Participants)
             {
+                if (participant.AiProfile is { } profile)
+                    repository.GetBattleAiProfile(profile);
                 ValidateBattlePosition(
                     participant.Position,
                     occupiedPositions,
@@ -552,6 +554,8 @@ public sealed partial class JsonContentLoader
 
             foreach (var participant in battle.RandomParticipants)
             {
+                if (participant.AiProfile is { } profile)
+                    repository.GetBattleAiProfile(profile);
                 ValidateBattlePosition(
                     participant.Position,
                     occupiedPositions,
@@ -626,7 +630,7 @@ public sealed partial class JsonContentLoader
             foreach (var affix in buff.Affixes)
             {
                 Ensure(affix is BuffLevelStatModifierAffix or StatModifierAffix or SkillBonusModifierAffix or
-                    WeaponBonusModifierAffix or SkillTargetingModifierAffix or TraitAffix or HookAffix,
+                    WeaponBonusModifierAffix or SkillTargetingModifierAffix or TraitAffix or HookAffix or ProtectionAffix,
                     $"Buff '{buff.Id}' contains unsupported affix '{affix.GetType().Name}'.");
             }
         }
@@ -655,6 +659,24 @@ public sealed partial class JsonContentLoader
         string ownerName,
         InMemoryContentRepository? repository = null)
     {
+        if (affix is ProtectionAffix p)
+        {
+            Ensure(Enum.IsDefined(p.Kind) && p.Range is >= 0 and <= 13 && p.Limit >= 0 &&
+                p.Ratio is > 0 and <= 1 && p.Chance is > 0 and <= 1 &&
+                p.MinHp is >= 0 and < 1 && p.WardHp is > 0 and <= 1 &&
+                (p.Kind is ProtectionKind.Intercept or ProtectionKind.Escort || p.Chance == 1) &&
+                (p.Kind != ProtectionKind.Escort || ownerName.StartsWith("Buff '", StringComparison.Ordinal)),
+                $"{ownerName} has invalid protection parameters.");
+            if (repository != null)
+            {
+                foreach (var id in p.Allies ?? [])
+                    Ensure(repository.Characters.ContainsKey(id), $"{ownerName} references unknown ward '{id}'.");
+                foreach (var id in p.ExceptSkills ?? [])
+                    Ensure(repository.ExternalSkills.ContainsKey(id) || repository.SpecialSkills.ContainsKey(id) ||
+                        repository.InternalSkills.ContainsKey(id) || repository.LegendSkills.Any(x => x.Id == id),
+                        $"{ownerName} references unknown bypass skill '{id}'.");
+            }
+        }
         if (affix is not HookAffix hook)
         {
             return;

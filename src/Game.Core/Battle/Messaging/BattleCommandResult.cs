@@ -38,6 +38,8 @@ public enum BattleCommandFailureReason
     NotEnoughMp,
     NotEnoughRage,
     SkillCannotTargetSelf,
+    Taunted,
+    InvalidTarget,
     TargetOutOfCastRange,
     InvalidItemTarget,
     ItemCannotTargetEnemy,

@@ -28,6 +28,7 @@ internal sealed class FiveElementsFormationDamageShareHandler
             .ToList();
         if (participants.Count == 0) return;
 
+        context.AlreadyShared = true;
         var share = context.DamageAmount / (participants.Count + 1);
         var targetShare = context.DamageAmount - share * participants.Count;
         foreach (var participant in participants)

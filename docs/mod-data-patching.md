@@ -7,6 +7,7 @@
 | 需求 | 当前做法 |
 | --- | --- |
 | 新增角色、物品、武学、地图等定义 | 在 MOD 的 `data` 中提供完整定义，使用新的稳定 ID |
+| 人物战斗风格、武学偏好与模拟 | 见[战斗 AI 作者指南](battle-ai.md)。可选文件 `data/battle-ai-profiles.json`，补丁目标 `battleAiProfile` |
 | 新增剧情 | 在 `data/stories/**/*.story` 中编写源码，语法见 [剧情源码编写指南](story-authoring.md)，指令见 [游戏内容 DSL v3](game-dsl-v3.md) |
 | 修改已有剧情 | 在 `.story` 中提供同名段，按 MOD 加载顺序整体替换 |
 | 修改已有 JSON 定义 | 使用 `patches/**/*.patch.json`，操作规则见下文 |
@@ -150,7 +151,7 @@ data/maps/sects/wudang.json
 }
 ```
 
-支持以下目标：`battle`、`scopedBattleEffect`、`character`、`externalSkill`、`gameTip`、`growTemplate`、`internalSkill`、`legendSkill`、`map`、`worldTrigger`、`resource`、`sect`、`shop`、`specialSkill`、`item`、`itemTag`、`equipmentRandomAffixTable`、`buff`、`talent`、`tower` 和 `gameConfig`。
+支持以下目标：`battle`、`battleAiProfile`、`scopedBattleEffect`、`character`、`externalSkill`、`gameTip`、`growTemplate`、`internalSkill`、`legendSkill`、`map`、`worldTrigger`、`resource`、`sect`、`shop`、`specialSkill`、`item`、`itemTag`、`equipmentRandomAffixTable`、`buff`、`talent`、`tower` 和 `gameConfig`。
 
 普通目标必须提供稳定 `id`，`gameConfig` 不提供 ID。
 

@@ -21,43 +21,34 @@ public sealed class DamageSkillAiScorer : IBattleSkillAiScorer
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var enemyDamage = 0;
-        var allyDamage = 0;
-        var enemyKills = 0;
-        var allyKills = 0;
-        var enemyHitCount = 0;
-
+        var result = BattleSkillAiEvaluation.Empty;
+        var protection = context.Protection ?? new BattleProtection(context.State);
         foreach (var target in context.Targets)
         {
-            var estimate = _damageEstimator.Estimate(context.Source, target, context.Skill);
-            if (estimate.IsEnemy)
+            var estimate = _damageEstimator.Estimate(context.Source, target, context.Skill, context.State.RuleSettings);
+            var plan = protection.Plan(context.Source, target, context.Skill, context.Targets);
+            int priorHits = result.EnemyHitCount;
+            int damage = plan.Reduced(estimate.Damage);
+            if (plan.Transfer is { } guard && plan.Portion(damage) > 0)
             {
-                enemyDamage += estimate.Damage;
-                if (estimate.Damage > 0)
+                int portion = plan.Portion(damage);
+                if (guard.Rule.Kind is Affix.ProtectionKind.Intercept or Affix.ProtectionKind.Escort)
                 {
-                    enemyHitCount++;
+                    result = result.Hit(guard.Owner, true, (int)(portion * guard.Rule.Chance));
+                    damage = (int)(damage * (1 - guard.Rule.Chance));
                 }
-
-                if (estimate.IsKill)
+                else
                 {
-                    enemyKills++;
+                    result = result.Hit(guard.Owner, true, portion);
+                    damage -= portion;
                 }
             }
-            else
-            {
-                allyDamage += estimate.Damage;
-                if (estimate.IsKill)
-                {
-                    allyKills++;
-                }
-            }
+            result = result.Hit(target, estimate.IsEnemy, damage);
+            // Splitting a hit across two health pools does not make this an area attack.
+            if (result.EnemyHitCount > priorHits + 1)
+                result = result with { EnemyHitCount = priorHits + 1 };
         }
 
-        return new BattleSkillAiEvaluation(
-            enemyDamage,
-            allyDamage,
-            enemyKills,
-            allyKills,
-            enemyHitCount);
+        return result;
     }
 }

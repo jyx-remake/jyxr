@@ -55,7 +55,10 @@ internal static class AffixProjectionCombiner
             CombineBuckets(projections.Select(static value => value.SkillModifierBuckets)),
             CombineBuckets(projections.Select(static value => value.WeaponModifierBuckets)),
             CombineBuckets(projections.Select(static value => value.TargetingModifierBuckets)),
-            CombineBuckets(projections.Select(static value => value.LegendChanceModifierBuckets)));
+            CombineBuckets(projections.Select(static value => value.LegendChanceModifierBuckets)))
+        {
+            Protections = projections.SelectMany(static p => p.Protections).ToArray()
+        };
     }
 
     private static IReadOnlyDictionary<TKey, ModifierBucket> CombineBuckets<TKey>(

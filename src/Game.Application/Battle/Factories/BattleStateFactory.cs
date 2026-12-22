@@ -148,7 +148,7 @@ internal sealed class BattleStateFactory
                 character,
                 participant.Team,
                 participant.Position,
-                participant.Facing));
+                participant.Facing, participant.AiProfile));
         }
 
         foreach (var (participant, index) in battle.RandomParticipants.Select(static (participant, index) => (participant, index)))
@@ -160,7 +160,7 @@ internal sealed class BattleStateFactory
                 character,
                 participant.Team,
                 participant.Position,
-                participant.Facing));
+                participant.Facing, participant.AiProfile));
         }
 
         var state = new BattleState(new BattleGrid(GridWidth, GridHeight), units, ruleSettings);
@@ -238,12 +238,12 @@ internal sealed class BattleStateFactory
     private CharacterInstance? ResolvePartyCharacter(string characterId) =>
         State.Party.TryGetCharacter(characterId, out var character) ? character : null;
 
-    private static BattleUnit CreateUnit(
+    private BattleUnit CreateUnit(
         string id,
         CharacterInstance character,
         int team,
         GridPosition position,
-        int facing) =>
+        int facing, string? aiProfile) =>
         new(
             id,
             character,
@@ -252,5 +252,8 @@ internal sealed class BattleStateFactory
             facing <= 0 ? BattleFacing.Left : BattleFacing.Right,
             hp: character.CurrentHp,
             mp: character.CurrentMp,
-            rage: character.CurrentRage);
+            rage: character.CurrentRage)
+        {
+            BattleStyle = aiProfile is null ? character.Definition.BattleStyle : ContentRepository.GetBattleAiProfile(aiProfile)
+        };
 }

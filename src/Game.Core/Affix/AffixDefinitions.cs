@@ -25,6 +25,7 @@ public interface IAffixProvider
 [JsonDerivedType(typeof(SkillTargetingModifierAffix), "skill_targeting_modifier")]
 [JsonDerivedType(typeof(HookAffix), "hook")]
 [JsonDerivedType(typeof(TraitAffix), "trait")]
+[JsonDerivedType(typeof(ProtectionAffix), "protection")]
 public abstract record AffixDefinition
 {
     [JsonIgnore]
@@ -45,6 +46,21 @@ public sealed record SkillAffixDefinition(
     AffixDefinition Effect,
     int MinimumLevel = 1,
     bool RequiresEquippedInternalSkill = false);
+
+public enum ProtectionKind { Intercept, Share, Aura, Taunt, Challenge, IgnoreTaunt, Pierce, Escort }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ProtectionAffix(
+    [property: JsonRequired] ProtectionKind Kind,
+    int Range = 2,
+    double Ratio = 1,
+    double Chance = 1,
+    int Limit = 0,
+    int Priority = 0,
+    double MinHp = 0,
+    double WardHp = 1,
+    string[]? Allies = null,
+    string[]? ExceptSkills = null) : AffixDefinition;
 
 public sealed record StatModifierAffix(StatType Stat, ModifierValue Value) : AffixDefinition;
 

@@ -15,6 +15,7 @@ public sealed partial class JsonContentLoader
         var repository = new InMemoryContentRepository
         {
             Battles = IndexById(package.Battles, "Battle"),
+            BattleAiProfiles = BuildAiProfiles(package),
             ScopedBattleEffects = IndexById(package.ScopedBattleEffects, "ScopedBattleEffect"),
             Characters = IndexById(package.Characters, "Character"),
             ExternalSkills = IndexById(package.ExternalSkills, "ExternalSkill"),
@@ -148,6 +149,41 @@ public sealed partial class JsonContentLoader
         }
 
         return segments;
+    }
+
+    private static IReadOnlyDictionary<string, BattleAiProfile> BuildAiProfiles(ContentPackage package)
+    {
+        var templates = BattleAiProfile.Templates.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var profiles = new Dictionary<string, BattleAiProfile>(templates, StringComparer.Ordinal);
+        var skills = package.ExternalSkills.Select(s => s.Id)
+            .Concat(package.InternalSkills.Select(s => s.Id))
+            .Concat(package.SpecialSkills.Select(s => s.Id))
+            .Concat(package.ExternalSkills.SelectMany(s => s.FormSkills).Select(s => s.Id))
+            .Concat(package.InternalSkills.SelectMany(s => s.FormSkills).Select(s => s.Id))
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var d in package.BattleAiProfiles)
+        {
+            Ensure(!string.IsNullOrWhiteSpace(d.Id), "BattleAiProfile requires an id.");
+            var name = $"BattleAiProfile '{d.Id}'";
+            Ensure(d.Base is not null && templates.ContainsKey(d.Base), $"{name}: unknown template '{d.Base}'.");
+            var profile = templates[d.Base!].Apply(d);
+            Ensure(profiles.TryAdd(d.Id, profile), $"{name}: duplicate or reserved id.");
+            int[] percentages = [profile.Attack, profile.Kill, profile.Survival, profile.AreaAttack,
+                profile.Control, profile.Support, profile.Protection, profile.ResourceSaving, profile.RestHpPercent];
+            Ensure(percentages.All(v => v is >= 0 and <= 100), $"{name}: weights and restHpPercent must be 0..100.");
+            Ensure(profile.PreferredDistance is >= 0 and <= 13, $"{name}: preferredDistance must be 0..13.");
+            if (profile.SkillPreferences is { } preferences)
+                foreach (var (id, value) in preferences)
+                {
+                    Ensure(skills.Contains(id), $"{name}: unknown skill '{id}'.");
+                    Ensure(value is > 0 and <= 10, $"{name}: skillPreferences.{id} must be in (0,10].");
+                }
+            if (profile.WeaponPreferences is { } weapons)
+                foreach (var (weapon, value) in weapons)
+                    Ensure(Enum.IsDefined(weapon) && value is > 0 and <= 10,
+                        $"{name}: invalid weaponPreferences.{weapon} (expected multiplier in (0,10]).");
+        }
+        return profiles;
     }
 
     private static Dictionary<string, TDefinition> IndexById<TDefinition>(IEnumerable<TDefinition> definitions, string typeName)

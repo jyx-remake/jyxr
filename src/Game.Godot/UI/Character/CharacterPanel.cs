@@ -13,6 +13,7 @@ public partial class CharacterPanel : JyPanel
 {
 	private static readonly IReadOnlyList<(string Label, BattleAiType Value)> BattleAiOptions =
 	[
+		("自主", BattleAiType.Autonomous),
 		("均衡", BattleAiType.Basic),
 		("练功", BattleAiType.Training),
 		("强攻", BattleAiType.AttackOnly),
@@ -165,6 +166,8 @@ public partial class CharacterPanel : JyPanel
 
 		var isReadOnly = _mode == CharacterPanelMode.ReadOnly;
 		_battleAiOptionButton.Disabled = isReadOnly;
+		var style = _battleUnit?.BattleStyle ?? character.Definition.BattleStyle;
+		_battleAiOptionButton.TooltipText = $"自主时采用「{style.Id}」战斗风格。选择其他指令可覆盖人物风格。";
 		OptionButtonBinder.SelectEnumNoSignal(_battleAiOptionButton, character.AiType);
 		_attributeTab.IsReadOnly = isReadOnly;
 		_equipmentTab.IsReadOnly = isReadOnly;

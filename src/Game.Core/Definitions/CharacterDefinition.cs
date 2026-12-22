@@ -20,8 +20,12 @@ public sealed record CharacterDefinition(
     CharacterGender Gender = CharacterGender.Neutral,
     string? GrowTemplate = null,
     bool ArenaEnabled = false,
-    IReadOnlyList<string>? SpecialSkillIds = null)
+    IReadOnlyList<string>? SpecialSkillIds = null,
+    string? AiProfile = null)
 {
+    [JsonIgnore]
+    public BattleAiProfile BattleStyle { get; private set; } = BattleAiProfile.Balanced;
+
     [JsonIgnore]
     public IReadOnlyList<TalentDefinition> Talents { get; private set; } = [];
 
@@ -41,6 +45,8 @@ public sealed record CharacterDefinition(
             return;
         }
 
+        if (AiProfile is not null)
+            BattleStyle = contentRepository.GetBattleAiProfile(AiProfile);
         foreach (var skill in ExternalSkills)
         {
             skill.Resolve(contentRepository);

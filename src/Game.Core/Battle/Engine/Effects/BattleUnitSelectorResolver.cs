@@ -7,7 +7,8 @@ internal static class BattleUnitSelectorResolver
         BattleUnit contextUnit,
         BattleUnit source,
         IReadOnlyList<BattleUnit> primaryTargets,
-        BattleUnitSelectorDefinition selector) =>
+        BattleUnitSelectorDefinition selector,
+        Model.GridPosition? projectedPosition = null) =>
         selector switch
         {
             SelfBattleUnitSelectorDefinition => [contextUnit],
@@ -24,11 +25,12 @@ internal static class BattleUnitSelectorResolver
             NearbyAlliesBattleUnitSelectorDefinition nearbyAllies => state.GetLivingUnits()
                 .Where(unit => unit.Team == contextUnit.Team)
                 .Where(unit => nearbyAllies.IncludeSelf || !string.Equals(unit.Id, contextUnit.Id, StringComparison.Ordinal))
-                .Where(unit => unit.Position.ManhattanDistanceTo(contextUnit.Position) <= nearbyAllies.Radius)
+                .Where(unit => unit == contextUnit ||
+                    unit.Position.ManhattanDistanceTo(projectedPosition ?? contextUnit.Position) <= nearbyAllies.Radius)
                 .ToList(),
             NearbyEnemiesBattleUnitSelectorDefinition nearbyEnemies => state.GetLivingUnits()
                 .Where(unit => unit.Team != contextUnit.Team)
-                .Where(unit => unit.Position.ManhattanDistanceTo(contextUnit.Position) <= nearbyEnemies.Radius)
+                .Where(unit => unit.Position.ManhattanDistanceTo(projectedPosition ?? contextUnit.Position) <= nearbyEnemies.Radius)
                 .ToList(),
             ExplicitUnitsBattleUnitSelectorDefinition => throw new InvalidOperationException(
                 "Explicit unit selectors require runtime member ids."),
