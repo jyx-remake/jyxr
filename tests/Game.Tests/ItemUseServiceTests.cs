@@ -759,7 +759,7 @@ public sealed class ItemUseServiceTests
     }
 
     [Fact]
-    public async Task UseAsync_RunStory_KeepsConsumedItemWhenStoryFails()
+    public async Task UseAsync_RunStory_RestoresConsumedItemWhenStoryFails()
     {
         var item = CreateItem(
             "broken_story_item",
@@ -784,6 +784,8 @@ public sealed class ItemUseServiceTests
             () => session.ItemUseService.UseAsync(entry, hero.Id));
 
         Assert.Empty(state.Inventory.Entries);
+        Assert.NotSame(state, session.State);
+        Assert.Equal(1, session.State.Inventory.GetStack(item).Quantity);
     }
 
     private static GameState CreateStateWithHero(
