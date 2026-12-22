@@ -10,7 +10,8 @@ public abstract record Step;
 
 public sealed record DialogueStep(
     string Speaker,
-    string Text) : Step;
+    string Text,
+    string? VoiceId = null) : Step;
 
 public sealed record CommandStep(
     ParsedCall Call) : Step;
@@ -65,7 +66,8 @@ public enum ChoiceStyle
 
 public sealed record ChoicePrompt(
     string Speaker,
-    string Text);
+    string Text,
+    string? VoiceId = null);
 
 public abstract record ChoiceBlock;
 

@@ -51,7 +51,8 @@ internal sealed class ApplicationStoryRuntimeHost : IStoryRuntimeContext
 
     public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken) =>
         _externalHost.DialogueAsync(
-            new DialogueContext(_textInterpolator.Interpolate(dialogue.Speaker), _textInterpolator.Interpolate(dialogue.Text)),
+            new DialogueContext(_textInterpolator.Interpolate(dialogue.Speaker), _textInterpolator.Interpolate(dialogue.Text),
+                dialogue.VoiceId ?? VoiceCatalog.LineId(dialogue.Speaker, dialogue.Text)),
             cancellationToken);
 
     public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken) =>
@@ -60,7 +61,7 @@ internal sealed class ApplicationStoryRuntimeHost : IStoryRuntimeContext
                 _textInterpolator.Interpolate(choice.PromptSpeaker),
                 _textInterpolator.Interpolate(choice.PromptText),
                 choice.Options.Select(option => new ChoiceOptionView(option.Index, _textInterpolator.Interpolate(option.Text))).ToArray(),
-                choice.Style),
+                choice.Style, choice.VoiceId ?? VoiceCatalog.LineId(choice.PromptSpeaker, choice.PromptText)),
             cancellationToken);
 
     public ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken) =>

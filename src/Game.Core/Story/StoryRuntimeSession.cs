@@ -158,7 +158,7 @@ internal sealed partial class StoryRuntimeSession(
         switch (step)
         {
             case DialogueStep dialogue:
-                var context = new DialogueContext(dialogue.Speaker, dialogue.Text);
+                var context = new DialogueContext(dialogue.Speaker, dialogue.Text, dialogue.VoiceId);
                 yield return StepResult.FromEvent(new DialogueReadyEvent(context));
                 await host.DialogueAsync(context, ct);
                 yield break;

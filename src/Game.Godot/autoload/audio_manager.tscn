@@ -12,7 +12,15 @@ script = ExtResource("1_audio_manager")
 unique_name_in_owner = true
 bus = &"Bgm"
 
+[node name="BgmAlternate" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true
+bus = &"Bgm"
+
 [node name="SfxPlayer" type="AudioStreamPlayer" parent="." unique_id=189789563]
 unique_name_in_owner = true
 stream = SubResource("AudioStreamPolyphonic_sfx")
 bus = &"SFX"
+
+[node name="VoicePlayer" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true
+bus = &"Voice"
