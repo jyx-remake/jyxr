@@ -240,10 +240,32 @@ public sealed class StoryXmlConverterCommandTests : IDisposable
     {
         var input = Write("input.xml", ValidXml);
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => Run(input))));
+        const int count = 16;
+        var results = await Task.WhenAll(Enumerable.Range(0, count).Select(_ => Task.Run(() => Run(input))));
 
         Assert.All(results, result => Assert.Equal(0, result));
-        Assert.Equal(4, Directory.GetFiles(_directory, "*.story").Length);
+        Assert.Equal(count, Directory.GetFiles(_directory, "*.story").Length);
+        for (var i = 1; i <= count; i++)
+        {
+            var name = i == 1 ? "input.converted.story" : $"input.converted-{i}.story";
+            Assert.Equal("# 测试\n主角：你好\n", File.ReadAllText(Path.Combine(_directory, name)));
+        }
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Run_ConcurrentExplicitOutputKeepsOnlyTheWinningInput()
+    {
+        var inputs = Enumerable.Range(0, 16)
+            .Select(i => Write($"{i}.xml", ValidXml.Replace("你好", $"第{i}份")))
+            .ToArray();
+        var output = Path.Combine(_directory, "shared.story");
+        var results = await Task.WhenAll(inputs.Select(path => Task.Run(() => Run(path, output))));
+
+        var winner = Assert.Single(Enumerable.Range(0, inputs.Length), i => results[i] == 0);
+        Assert.All(results, code => Assert.InRange(code, 0, 1));
+        Assert.Equal($"# 测试\n主角：第{winner}份\n", File.ReadAllText(output));
+        Assert.Single(Directory.GetFiles(_directory, "*.story"));
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 

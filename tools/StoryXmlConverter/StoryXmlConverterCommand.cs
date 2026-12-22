@@ -36,35 +36,37 @@ public static class StoryXmlConverterCommand
 
     private static string WriteOutput(string inputPath, string? explicitOutputPath, string source)
     {
-        var outputPath = explicitOutputPath ?? Path.Combine(
-            Path.GetDirectoryName(inputPath)!, Path.GetFileNameWithoutExtension(inputPath) + ".converted.story");
-        var temporaryPath = Path.Combine(Path.GetDirectoryName(outputPath)!, $".story-conversion-{Guid.NewGuid():N}.tmp");
-        var temporaryStream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        try
+        var bytes = new UTF8Encoding(false, true).GetBytes(source);
+        var stem = Path.Combine(Path.GetDirectoryName(inputPath)!, Path.GetFileNameWithoutExtension(inputPath) + ".converted");
+        for (var number = 1; ; number++)
         {
-            using (temporaryStream)
+            var path = explicitOutputPath ?? (number == 1 ? $"{stem}.story" : $"{stem}-{number}.story");
+            FileStream destination;
+            try
             {
-                temporaryStream.Write(new UTF8Encoding(false, true).GetBytes(source));
+                // Claim the final name atomically, including across converter processes.
+                destination = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+            catch (IOException) when (explicitOutputPath is null && (File.Exists(path) || Directory.Exists(path)))
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException) when (explicitOutputPath is null && Directory.Exists(path))
+            {
+                continue;
             }
 
-            for (var suffix = 2; ; suffix++)
+            try
             {
-                try
-                {
-                    File.Move(temporaryPath, outputPath);
-                    return outputPath;
-                }
-                catch (IOException) when (explicitOutputPath is null &&
-                                          (File.Exists(outputPath) || Directory.Exists(outputPath)))
-                {
-                    outputPath = Path.Combine(Path.GetDirectoryName(inputPath)!,
-                        $"{Path.GetFileNameWithoutExtension(inputPath)}.converted-{suffix}.story");
-                }
+                using (destination)
+                    destination.Write(bytes);
+                return path;
             }
-        }
-        finally
-        {
-            File.Delete(temporaryPath);
+            catch
+            {
+                File.Delete(path);
+                throw;
+            }
         }
     }
 
