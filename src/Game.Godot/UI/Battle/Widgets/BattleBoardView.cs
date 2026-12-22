@@ -32,9 +32,13 @@ public partial class BattleBoardView : Control
 
 	private int _gridWidth;
 	private int _gridHeight;
-	private int _cellWidth;
-	private int _cellHeight;
-	private int _cellGap;
+	private const float CellPitch = 150f;
+	private const float CellGap = 6f;
+	private const float LogMargin = 80f;
+	private const float WideRightMargin = 24f;
+	private const float DesignWidth = 1920f;
+	private const float StandardWidth = 1500f;
+	private Vector2 _cellStride;
 	private GridPosition? _hoveredCell;
 	private Node2D _combatantLayer = null!;
 	private Node2D _effectLayer = null!;
@@ -71,37 +75,47 @@ public partial class BattleBoardView : Control
 	{
 		_combatantLayer = GetNode<Node2D>("%CombatantLayer");
 		_effectLayer = GetNode<Node2D>("%EffectLayer");
+		GetParent<Control>().Resized += LayoutGrid;
 	}
 
-	public void RenderGrid(
-		int gridWidth,
-		int gridHeight,
-		int cellWidth,
-		int cellHeight,
-		int cellGap,
-		IReadOnlyList<BattleBoardCellVisual> cells)
+	public void ConfigureGrid(BattleGrid grid)
 	{
-		ArgumentOutOfRangeException.ThrowIfLessThan(gridWidth, 1);
-		ArgumentOutOfRangeException.ThrowIfLessThan(gridHeight, 1);
-		ArgumentOutOfRangeException.ThrowIfLessThan(cellWidth, 1);
-		ArgumentOutOfRangeException.ThrowIfLessThan(cellHeight, 1);
+		_gridWidth = grid.Width;
+		_gridHeight = grid.Height;
+		LayoutGrid();
+	}
+
+	private void LayoutGrid()
+	{
+		if (_gridWidth == 0) return;
+
+		// The collapsible action drawer overlays the wide board without changing its bounds.
+		var area = GetParent<Control>().Size;
+		var wide = _gridWidth == BattleGridSize.Large.Dimensions().Width;
+		var width = wide ? area.X - LogMargin - WideRightMargin : StandardWidth;
+		var left = wide ? LogMargin : LogMargin + (area.X - DesignWidth) * 0.5f;
+		Position = new Vector2(left, 0f);
+		var scale = Mathf.Min(width / (_gridWidth * CellPitch - CellGap),
+			area.Y / (_gridHeight * CellPitch - CellGap));
+		Scale = Vector2.One * scale;
+		Size = new Vector2(width, area.Y) / scale;
+		_cellStride = (Size + Vector2.One * CellGap) / new Vector2(_gridWidth, _gridHeight);
+		foreach (var (unitId, unitView) in _unitViews)
+		{
+			unitView.Position = ResolveUnitAnchor(_presentedUnitPositions[unitId]);
+		}
+		QueueRedraw();
+	}
+
+	public void RenderGrid(IReadOnlyList<BattleBoardCellVisual> cells)
+	{
 		ArgumentNullException.ThrowIfNull(cells);
-
-		_gridWidth = gridWidth;
-		_gridHeight = gridHeight;
-		_cellWidth = cellWidth;
-		_cellHeight = cellHeight;
-		_cellGap = Math.Max(0, cellGap);
-
 		_cells.Clear();
 		foreach (var cell in cells)
 		{
 			_cells[cell.Position] = cell;
 		}
 
-		CustomMinimumSize = new Vector2(
-			_gridWidth * _cellWidth + Math.Max(0, _gridWidth - 1) * _cellGap,
-			_gridHeight * _cellHeight + Math.Max(0, _gridHeight - 1) * _cellGap);
 		QueueRedraw();
 	}
 
@@ -180,19 +194,22 @@ public partial class BattleBoardView : Control
 				break;
 			}
 
-			var midpoint = unitView.Position.Lerp(targetPosition, 0.5f);
-			await TweenUnitPositionAsync(unitView, midpoint, StepMoveDurationSeconds * 0.5d);
+			var start = _presentedUnitPositions[unitId];
+			await TweenUnitPositionAsync(unitView, start, position, 0f, 0.5f);
 			SetPresentedUnitPosition(unitId, position);
-			await TweenUnitPositionAsync(unitView, targetPosition, StepMoveDurationSeconds * 0.5d);
+			await TweenUnitPositionAsync(unitView, start, position, 0.5f, 1f);
 		}
 
 		unitView.PlayIdle();
 	}
 
-	private async Task TweenUnitPositionAsync(BattleUnitView unitView, Vector2 targetPosition, double durationSeconds)
+	private async Task TweenUnitPositionAsync(BattleUnitView unitView, GridPosition start, GridPosition end,
+		float from, float to)
 	{
+		// Resolve both anchors against the current layout if the viewport changes mid-step.
+		void Move(float t) => unitView.Position = ResolveUnitAnchor(start).Lerp(ResolveUnitAnchor(end), t);
 		var tween = CreateTween();
-		tween.TweenProperty(unitView, "position", targetPosition, durationSeconds)
+		tween.TweenMethod(Callable.From<float>(Move), from, to, StepMoveDurationSeconds * 0.5d)
 			.SetTrans(Tween.TransitionType.Linear)
 			.SetEase(Tween.EaseType.InOut);
 		await ToSignal(tween, Tween.SignalName.Finished);
@@ -317,7 +334,7 @@ public partial class BattleBoardView : Control
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-		PlayFloatTextAt(CustomMinimumSize * 0.5f, text, style, popup: true);
+		PlayFloatTextAt(Size * 0.5f, text, style, popup: true);
 	}
 
 	public void PlaySpeech(string unitId, string text)
@@ -419,40 +436,26 @@ public partial class BattleBoardView : Control
 
 	private bool TryGetCellAt(Vector2 point, out GridPosition position)
 	{
-		if (_cellWidth <= 0 || _cellHeight <= 0)
+		if (_gridWidth == 0)
 		{
 			position = default;
 			return false;
 		}
 
-		var strideX = _cellWidth + _cellGap;
-		var strideY = _cellHeight + _cellGap;
-		var x = Mathf.FloorToInt(point.X / strideX);
-		var y = Mathf.FloorToInt(point.Y / strideY);
+		var x = Mathf.FloorToInt(point.X / _cellStride.X);
+		var y = Mathf.FloorToInt(point.Y / _cellStride.Y);
 		if (x < 0 || x >= _gridWidth || y < 0 || y >= _gridHeight)
 		{
 			position = default;
 			return false;
 		}
 
-		var localX = point.X - x * strideX;
-		var localY = point.Y - y * strideY;
-		if (localX > _cellWidth || localY > _cellHeight)
-		{
-			position = default;
-			return false;
-		}
-
 		position = new GridPosition(x, y);
-		return true;
+		return ResolveCellRect(position).HasPoint(point);
 	}
 
 	private Rect2 ResolveCellRect(GridPosition position) =>
-		new(
-			position.X * (_cellWidth + _cellGap),
-			position.Y * (_cellHeight + _cellGap),
-			_cellWidth,
-			_cellHeight);
+		new(new Vector2(position.X, position.Y) * _cellStride, _cellStride - Vector2.One * CellGap);
 
 	private Vector2 ResolveUnitAnchor(GridPosition position)
 	{

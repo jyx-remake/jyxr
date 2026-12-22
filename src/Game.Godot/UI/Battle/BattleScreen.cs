@@ -326,7 +326,11 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 
 	internal void AppendLog(string text) => _eventPresenter.AppendLog(text);
 
-	internal void BindState(BattleState state) => _state = state;
+	internal void BindState(BattleState state)
+	{
+		_state = state;
+		_boardGrid.ConfigureGrid(state.Grid);
+	}
 
 	internal Task ShowBattleEndedAsync(bool isWin)
 	{

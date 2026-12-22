@@ -72,7 +72,7 @@ public partial class BattleSelectedSkillBox : JyButton
 
 	private void PopupTooltip(PopupPanel popup, Control tooltip)
 	{
-		var offset = new Vector2(Size.X + 12f, 0f);
+		var offset = new Vector2(GetGlobalRect().Size.X + 12f, 0f);
 		var viewportRect = GetViewportRect();
 		var globalPosition = GlobalPosition + offset;
 		var tooltipSize = tooltip.GetCombinedMinimumSize();

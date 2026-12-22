@@ -12,6 +12,41 @@ public sealed class BattleServiceTests
     private const string ZhenlongArmorId = "zhenlong_armor";
     private const string ZhenlongAccessoryId = "zhenlong_accessory";
 
+    [Theory]
+    [InlineData(BattleGridSize.Standard, 11, 4)]
+    [InlineData(BattleGridSize.Large, 15, 5)]
+    [InlineData((BattleGridSize)999, 11, 4)]
+    public void BattleGridSize_AppliesOnCreationAndPreservesFormation(BattleGridSize size, int width, int height)
+    {
+        var session = CreateSession(CreateFixedPlayerBattle());
+        var request = new OrdinaryBattleRequest("fixed_player", []);
+        var previous = session.BattleService.BuildBattleState(request);
+        session.Settings.BattleGridSize = size;
+        var current = session.BattleService.BuildBattleState(request);
+
+        Assert.Equal((11, 4), (previous.Grid.Width, previous.Grid.Height));
+        Assert.Equal((width, height), (current.Grid.Width, current.Grid.Height));
+        Assert.Equal(previous.Units.Select(unit => unit.Position), current.Units.Select(unit => unit.Position));
+        Assert.True(current.Grid.IsWalkable(new GridPosition(width - 1, height - 1)));
+
+        session.Settings.BattleGridSize = BattleGridSize.Standard;
+        Assert.Equal((width, height), (current.Grid.Width, current.Grid.Height));
+        var next = session.BattleService.BuildBattleState(request);
+        Assert.Equal((11, 4), (next.Grid.Width, next.Grid.Height));
+    }
+
+    [Fact]
+    public void BuildBattleState_ArenaUsesSelectedGridSize()
+    {
+        var session = CreateSession(CreateFixedPlayerBattle(),
+            enemyDefinition: TestContentFactory.CreateCharacterDefinition("enemy", arenaEnabled: true));
+        session.Settings.BattleGridSize = BattleGridSize.Large;
+
+        var state = session.BattleService.BuildBattleState(new ArenaBattleRequest("fixed_player", [], 1));
+
+        Assert.Equal((15, 5), (state.Grid.Width, state.Grid.Height));
+    }
+
     [Fact]
     public void BuildBattleState_AllowsFixedPlayerBattleWithoutSelectedCharacters()
     {
@@ -73,8 +108,10 @@ public sealed class BattleServiceTests
             CreateFixedPlayerBattle(),
             CreateConfigWithoutEnemyRandomTalents());
 
+        session.Settings.BattleGridSize = BattleGridSize.Large;
         var state = session.BattleService.BuildBattleState(new ZhenlongqijuBattleRequest("fixed_player", [], 0));
 
+        Assert.Equal((15, 5), (state.Grid.Width, state.Grid.Height));
         Assert.Equal(GameDifficulty.Crazy, state.RuleSettings.Difficulty);
         Assert.True(state.RuleSettings.EnableDifficultyDamageScaling);
         Assert.True(state.RuleSettings.EnableDifficultyItemCooldownRules);

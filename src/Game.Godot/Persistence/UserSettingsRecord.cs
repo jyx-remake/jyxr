@@ -1,6 +1,7 @@
 namespace Game.Godot.Persistence;
 
 using global::Game.Godot.Settings;
+using global::Game.Core.Model;
 
 public sealed record UserSettingsRecord(
 	int Version,
@@ -21,6 +22,7 @@ public sealed record UserSettingsRecord(
 	public const int CurrentVersion = 9;
 
 	public bool HideBattleHudDuringAutomatedTurns { get; init; } = true;
+	public BattleGridSize BattleGridSize { get; init; }
 
 	public static UserSettingsRecord Default { get; } = new(
 		CurrentVersion,

@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Core.Model;
 using Game.Godot.Persistence;
 using Game.Godot.Settings;
 using Godot;
@@ -33,6 +34,7 @@ public partial class SettingsSection : Control
 	private HSlider _battleSpeedMultiplierSlider = null!;
 	private Label _battleSpeedMultiplierValueLabel = null!;
 	private OptionButton _screenAspectOptionButton = null!;
+	private OptionButton _battleGridSizeOptionButton = null!;
 	private Control _windowDisplayRow = null!;
 	private OptionButton _windowDisplayOptionButton = null!;
 	private CheckBox _musicCheckBox = null!;
@@ -52,6 +54,7 @@ public partial class SettingsSection : Control
 		_battleSpeedMultiplierSlider = GetNode<HSlider>("%BattleSpeedMultiplierSlider");
 		_battleSpeedMultiplierValueLabel = GetNode<Label>("%BattleSpeedMultiplierValueLabel");
 		_screenAspectOptionButton = GetNode<OptionButton>("%ScreenAspectOptionButton");
+		_battleGridSizeOptionButton = GetNode<OptionButton>("%BattleGridSizeOptionButton");
 		_windowDisplayRow = GetNode<Control>("%WindowDisplayRow");
 		_windowDisplayOptionButton = GetNode<OptionButton>("%WindowDisplayOptionButton");
 		_musicCheckBox = GetNode<CheckBox>("%MusicCheckBox");
@@ -69,9 +72,16 @@ public partial class SettingsSection : Control
 		_sfxCheckBox.Toggled += _ => UpdateSettings("音效");
 		_battleSpeedMultiplierSlider.ValueChanged += OnBattleSpeedMultiplierChanged;
 		_screenAspectOptionButton.ItemSelected += _ => UpdateSettings("画面尺寸");
+		_battleGridSizeOptionButton.ItemSelected += _ => UpdateSettings("战场大小");
 		_windowDisplayOptionButton.ItemSelected += _ => UpdateSettings("窗口模式");
 
 		OptionButtonBinder.PopulateEnum(_screenAspectOptionButton, ScreenAspectOptions);
+		OptionButtonBinder.PopulateEnum(_battleGridSizeOptionButton, Enum.GetValues<BattleGridSize>().Select(size =>
+		{
+			var (width, height) = size.Dimensions();
+			var label = size == BattleGridSize.Standard ? "原版" : "加大";
+			return ($"{label}  {height}×{width}", size);
+		}).ToArray());
 		OptionButtonBinder.PopulateEnum(_windowDisplayOptionButton, WindowDisplayOptions);
 		_windowDisplayRow.Visible = Game.IsDesktopPlatform;
 		ApplySettingsToControls(Game.UserSettings.Current);
@@ -122,6 +132,8 @@ public partial class SettingsSection : Control
 		_battleSpeedMultiplierSlider.SetValueNoSignal(ClampBattleSpeedMultiplier(settings.BattleSpeedMultiplier));
 		UpdateBattleSpeedMultiplierLabel((int)_battleSpeedMultiplierSlider.Value);
 		OptionButtonBinder.SelectEnumNoSignal(_screenAspectOptionButton, settings.ScreenAspectMode);
+		OptionButtonBinder.SelectEnumNoSignal(_battleGridSizeOptionButton,
+			Enum.IsDefined(settings.BattleGridSize) ? settings.BattleGridSize : BattleGridSize.Standard);
 		OptionButtonBinder.SelectEnumNoSignal(_windowDisplayOptionButton, settings.WindowDisplayMode);
 		_musicCheckBox.SetPressedNoSignal(settings.MusicEnabled);
 		_sfxCheckBox.SetPressedNoSignal(settings.SfxEnabled);
@@ -142,6 +154,7 @@ public partial class SettingsSection : Control
 			SfxEnabled = _sfxCheckBox.ButtonPressed,
 			DialogueTypewriterEnabled = _typewriterDialogCheckBox.ButtonPressed,
 			ShowBattleBoard = _showBattleBoardCheckBox.ButtonPressed,
+			BattleGridSize = OptionButtonBinder.ReadSelectedEnum(_battleGridSizeOptionButton, BattleGridSize.Standard),
 			LargeMapMovementAnimationEnabled = _largeMapMovementAnimationCheckBox.ButtonPressed,
 			ScreenAspectMode = OptionButtonBinder.ReadSelectedEnum(_screenAspectOptionButton, ScreenAspectMode.Unlimited),
 			WindowDisplayMode = OptionButtonBinder.ReadSelectedEnum(_windowDisplayOptionButton, WindowDisplayMode.Windowed),

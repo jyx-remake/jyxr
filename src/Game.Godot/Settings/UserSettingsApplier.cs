@@ -19,6 +19,7 @@ public static class UserSettingsApplier
 			Game.Settings.AutoSave = settings.AutoSave;
 			Game.Settings.DialogueTypewriterEnabled = settings.DialogueTypewriterEnabled;
 			Game.Settings.ShowBattleBoard = settings.ShowBattleBoard;
+			Game.Settings.BattleGridSize = settings.BattleGridSize;
 			Game.Settings.LargeMapMovementAnimationEnabled = settings.LargeMapMovementAnimationEnabled;
 		}
 

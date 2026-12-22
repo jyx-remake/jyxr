@@ -57,24 +57,18 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0, 0, 0, 0.2)
 
-[node name="ContentRoot" type="Control" parent="." unique_id=1435293204]
+[node name="BoardArea" type="Control" parent="." unique_id=1435293204]
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -960.0
-offset_right = 960.0
-offset_bottom = 1080.0
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 258.0
+offset_bottom = 840.0
 grow_horizontal = 2
 mouse_filter = 2
 
-[node name="BoardGrid" parent="ContentRoot" unique_id=843775524 instance=ExtResource("19_board_view")]
+[node name="BoardGrid" parent="BoardArea" unique_id=843775524 instance=ExtResource("19_board_view")]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 237.0
-offset_top = 242.0
-offset_right = 237.0
-offset_bottom = 242.0
 
 [node name="BattleUiRoot" type="Control" parent="." unique_id=1422596367]
 z_index = 30
@@ -112,10 +106,10 @@ text = "战场"
 [node name="SubtitleLabel" type="Label" parent="BattleUiRoot/TopClock" unique_id=731501548]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 180.0
-offset_top = 88.0
-offset_right = 776.0
-offset_bottom = 148.0
+offset_left = 960.0
+offset_top = 32.0
+offset_right = 1450.0
+offset_bottom = 68.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
@@ -268,8 +262,9 @@ layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.04
 anchor_right = 0.04
-offset_top = 221.0
-offset_bottom = 503.0
+offset_top = 278.0
+offset_bottom = 560.0
+scale = Vector2(0.8, 0.8)
 
 [node name="ListScroll" type="ScrollContainer" parent="BattleUiRoot/BottomHud" unique_id=60321938]
 layout_mode = 1

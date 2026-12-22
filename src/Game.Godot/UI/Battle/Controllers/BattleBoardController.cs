@@ -15,8 +15,6 @@ internal sealed class BattleBoardController(
     Func<BattleState?> stateProvider,
     Func<IReadOnlyDictionary<GridPosition, int>> reachablePositionsProvider)
 {
-    private const int CellWidth = 144;
-    private const int CellHeight = 144;
     private static readonly Color DefaultCellColor = new(0.2f, 0.2f, 0.2f, 0.2f);
     private static readonly Color MoveColor = new(0.2f, 0.6f, 1f, 0.35f);
     private static readonly Color ActingColor = new(1f, 1f, 0.2f, 0.5f);
@@ -47,7 +45,7 @@ internal sealed class BattleBoardController(
                 CanClick(cell.Position, highlights),
                 HasOverlay(cell, highlights)))
             .ToArray();
-        board.RenderGrid(state.Grid.Width, state.Grid.Height, CellWidth, CellHeight, 6, cells);
+        board.RenderGrid(cells);
     }
 
     private void RefreshUnits(BattleState state)

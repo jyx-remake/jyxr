@@ -8,8 +8,6 @@ namespace Game.Application;
 
 internal sealed class BattleStateFactory
 {
-    private const int GridWidth = 11;
-    private const int GridHeight = 4;
     private readonly GameSession _session;
     private readonly ProceduralBattleCharacterFactory _characterFactory;
     private readonly ZhenlongqijuBattleFactory _zhenlongqijuFactory;
@@ -163,7 +161,8 @@ internal sealed class BattleStateFactory
                 participant.Facing));
         }
 
-        var state = new BattleState(new BattleGrid(GridWidth, GridHeight), units, ruleSettings);
+        var (width, height) = _session.Settings.BattleGridSize.Dimensions();
+        var state = new BattleState(new BattleGrid(width, height), units, ruleSettings);
         if (!state.Units.Any(unit => unit.Team == PlayerTeam))
         {
             throw new InvalidOperationException($"Battle '{battle.Id}' must contain at least one player team unit.");

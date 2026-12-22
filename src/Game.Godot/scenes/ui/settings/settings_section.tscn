@@ -81,7 +81,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
 [node name="CombatContent" type="VBoxContainer" parent="CombatCard" unique_id=1850803319]
 layout_mode = 2
-theme_override_constants/separation = 15
+theme_override_constants/separation = 7
 
 [node name="CombatTitle" type="Label" parent="CombatCard/CombatContent" unique_id=1117931212]
 layout_mode = 2
@@ -160,6 +160,34 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "2倍"
 vertical_alignment = 1
+
+[node name="BattleGridSizeRow" type="HBoxContainer" parent="CombatCard/CombatContent"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BattleGridSizeTitle" type="Label" parent="CombatCard/CombatContent/BattleGridSizeRow"]
+custom_minimum_size = Vector2(170, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "战场大小"
+vertical_alignment = 1
+
+[node name="BattleGridSizeOptionButton" type="OptionButton" parent="CombatCard/CombatContent/BattleGridSizeRow"]
+unique_name_in_owner = true
+tooltip_text = "适用于所有战斗，从下一场开始生效。"
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.2, 0.12, 0.07, 1)
+theme_override_colors/font_focus_color = Color(0.36, 0.14, 0.06, 1)
+theme_override_colors/font_pressed_color = Color(0.28, 0.1, 0.04, 1)
+theme_override_colors/font_hover_color = Color(0.36, 0.14, 0.06, 1)
+theme_override_font_sizes/font_size = 32
+theme_override_styles/normal = SubResource("StyleBoxFlat_select")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_select_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_select_hover")
 
 [node name="ExperienceCard" type="PanelContainer" parent="." unique_id=481278222]
 layout_mode = 0
