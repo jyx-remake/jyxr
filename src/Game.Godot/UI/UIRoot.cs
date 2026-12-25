@@ -389,8 +389,8 @@ public partial class UIRoot : Control
 
 	public void ClosePanel() => CloseMainPanel();
 
-	public Task ShowDialogueAsync(string speaker, string text, CancellationToken cancellationToken = default) =>
-		_story.ShowDialogueAsync(speaker, text, cancellationToken);
+	public Task ShowDialogueAsync(DialogueContext line, CancellationToken cancellationToken = default) =>
+		_story.ShowDialogueAsync(line, cancellationToken);
 
 	public Task ShowIntertitleAsync(
 		string text,
@@ -408,8 +408,8 @@ public partial class UIRoot : Control
 		string prompt,
 		IReadOnlyList<string> options,
 		ChoiceStyle style = ChoiceStyle.Regular,
-		CancellationToken cancellationToken = default) =>
-		_story.ShowChoicesAsync(speaker, prompt, options, style, cancellationToken);
+		CancellationToken cancellationToken = default, string? voiceId = null) =>
+		_story.ShowChoicesAsync(speaker, prompt, options, style, cancellationToken, voiceId);
 
 	public Task<int?> ShowCancelableChoicesAsync(
 		string? speaker,

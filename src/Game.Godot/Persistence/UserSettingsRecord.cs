@@ -20,6 +20,11 @@ public sealed record UserSettingsRecord(
 {
 	public const int CurrentVersion = 9;
 
+	public bool VoiceEnabled { get; init; } = true;
+	public int MusicVolume { get; init; } = 100;
+	public int SfxVolume { get; init; } = 100;
+	public int VoiceVolume { get; init; } = 100;
+
 	public bool HideBattleHudDuringAutomatedTurns { get; init; } = true;
 
 	public static UserSettingsRecord Default { get; } = new(

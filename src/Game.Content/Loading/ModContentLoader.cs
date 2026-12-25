@@ -46,6 +46,7 @@ internal static class ModContentLoader
         }
 
         var config = DeserializeRequired<GameConfig>(catalog.GameConfig, "gameConfig");
+        VoiceCatalogLoader.Load(config.Voices, inputs);
         ValidateConfig(config);
         var package = BuildPackage(catalog);
         var repository = new JsonContentLoader().LoadFromPackage(package, stories.BuildScripts());
@@ -707,6 +708,11 @@ internal static class ModContentLoader
 
     private static void ValidateConfig(GameConfig config)
     {
+        JsonContentLoader.Ensure(config.BattleVoice is
+            {
+                AttackChance: >= 0 and <= 1, HurtChance: >= 0 and <= 1,
+                GlobalCooldownMs: >= 0, ActorCooldownMs: >= 0, SkillCooldownMs: >= 0
+            }, "gameConfig.battleVoice requires probabilities in [0,1] and nonnegative cooldowns.");
         JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(config.InitialStorySegmentId),
             "Game config is missing initialStorySegmentId.");
         JsonContentLoader.Ensure(config.InitialPartyCharacterIds.Count > 0,

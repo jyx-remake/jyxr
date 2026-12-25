@@ -22,8 +22,16 @@ public static class UserSettingsApplier
 			Game.Settings.LargeMapMovementAnimationEnabled = settings.LargeMapMovementAnimationEnabled;
 		}
 
-		if (previous?.MusicEnabled != settings.MusicEnabled) ApplyBusEnabled(BgmBusName, settings.MusicEnabled);
-		if (previous?.SfxEnabled != settings.SfxEnabled) ApplyBusEnabled(SfxBusName, settings.SfxEnabled);
+		if (previous?.MusicEnabled != settings.MusicEnabled || previous.MusicVolume != settings.MusicVolume)
+			ApplyBus(BgmBusName, settings.MusicEnabled, settings.MusicVolume);
+		if (previous?.SfxEnabled != settings.SfxEnabled || previous.SfxVolume != settings.SfxVolume)
+			ApplyBus(SfxBusName, settings.SfxEnabled, settings.SfxVolume);
+		if (previous?.VoiceEnabled != settings.VoiceEnabled || previous.VoiceVolume != settings.VoiceVolume)
+		{
+			ApplyBus("Voice", settings.VoiceEnabled, settings.VoiceVolume);
+			if (previous != null && (!settings.VoiceEnabled || settings.VoiceVolume <= 0))
+				Game.Audio.StopVoice();
+		}
 		if (Game.IsDesktopPlatform && previous?.WindowDisplayMode != settings.WindowDisplayMode)
 		{
 			ApplyWindowDisplayMode(settings.WindowDisplayMode);
@@ -31,7 +39,7 @@ public static class UserSettingsApplier
 		if (previous?.ScreenAspectMode != settings.ScreenAspectMode) ApplyScreenAspect(settings.ScreenAspectMode);
 	}
 
-	private static void ApplyBusEnabled(string busName, bool enabled)
+	private static void ApplyBus(string busName, bool enabled, int volume)
 	{
 		var busIndex = AudioServer.GetBusIndex(busName);
 		if (busIndex < 0)
@@ -39,7 +47,8 @@ public static class UserSettingsApplier
 			throw new InvalidOperationException($"音频总线不存在：{busName}");
 		}
 
-		AudioServer.SetBusMute(busIndex, !enabled);
+		AudioServer.SetBusVolumeDb(busIndex, Mathf.LinearToDb(Math.Clamp(volume, 1, 100) / 100f));
+		AudioServer.SetBusMute(busIndex, !enabled || volume <= 0);
 	}
 
 	private static void ApplyWindowDisplayMode(WindowDisplayMode mode)

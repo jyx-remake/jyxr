@@ -12,6 +12,7 @@
 | 修改已有 JSON 定义 | 使用 `patches/**/*.patch.json`，操作规则见下文 |
 | 新增或覆盖内容字段引用的静态图片 | 放在 MOD 的 `assets/art` 中，支持 PNG、JPG、JPEG、WebP |
 | 新增或覆盖音频 | 放在 MOD 的 `assets/audio` 中，支持 OGG Vorbis、MP3、WAV |
+| 人物声线、战斗报招与剧情配音 | 可选的 `data/voices.json` 按台词和触发项合并，见[语音包制作与混音](voice-audio.md) |
 | 新增或覆盖动画、场景、主题、视频等 Godot 资源 | 导出 PCK，在 `mod.json` 的 `packs` 中声明相对路径 |
 | 迁移旧版内容 | 按 [旧 MOD 迁移指南](legacy-mod-migration-guide.md) 更新源数据 |
 

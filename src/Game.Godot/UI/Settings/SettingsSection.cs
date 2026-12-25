@@ -37,6 +37,10 @@ public partial class SettingsSection : Control
 	private OptionButton _windowDisplayOptionButton = null!;
 	private CheckBox _musicCheckBox = null!;
 	private CheckBox _sfxCheckBox = null!;
+	private CheckBox _voiceCheckBox = null!;
+	private HSlider _musicVolume = null!;
+	private HSlider _sfxVolume = null!;
+	private HSlider _voiceVolume = null!;
 	private IDisposable? _adventureStateSubscription;
 
 	public override void _Ready()
@@ -56,6 +60,10 @@ public partial class SettingsSection : Control
 		_windowDisplayOptionButton = GetNode<OptionButton>("%WindowDisplayOptionButton");
 		_musicCheckBox = GetNode<CheckBox>("%MusicCheckBox");
 		_sfxCheckBox = GetNode<CheckBox>("%SfxCheckBox");
+		_voiceCheckBox = GetNode<CheckBox>("%VoiceCheckBox");
+		_musicVolume = GetNode<HSlider>("%MusicVolume");
+		_sfxVolume = GetNode<HSlider>("%SfxVolume");
+		_voiceVolume = GetNode<HSlider>("%VoiceVolume");
 
 		_showBattleBoardCheckBox.Toggled += _ => UpdateSettings("战斗棋盘显示");
 		_showBattleHpCheckBox.Toggled += _ => UpdateSettings("战斗血条显示");
@@ -67,6 +75,13 @@ public partial class SettingsSection : Control
 		_typewriterDialogCheckBox.Toggled += _ => UpdateSettings("对话逐字显示");
 		_musicCheckBox.Toggled += _ => UpdateSettings("音乐");
 		_sfxCheckBox.Toggled += _ => UpdateSettings("音效");
+		_voiceCheckBox.Toggled += _ => UpdateSettings("人物语音");
+		foreach (var slider in new[] { _musicVolume, _sfxVolume, _voiceVolume })
+			slider.ValueChanged += _ =>
+			{
+				UpdateVolumeLabels();
+				UpdateSettings("音量");
+			};
 		_battleSpeedMultiplierSlider.ValueChanged += OnBattleSpeedMultiplierChanged;
 		_screenAspectOptionButton.ItemSelected += _ => UpdateSettings("画面尺寸");
 		_windowDisplayOptionButton.ItemSelected += _ => UpdateSettings("窗口模式");
@@ -125,6 +140,18 @@ public partial class SettingsSection : Control
 		OptionButtonBinder.SelectEnumNoSignal(_windowDisplayOptionButton, settings.WindowDisplayMode);
 		_musicCheckBox.SetPressedNoSignal(settings.MusicEnabled);
 		_sfxCheckBox.SetPressedNoSignal(settings.SfxEnabled);
+		_voiceCheckBox.SetPressedNoSignal(settings.VoiceEnabled);
+		_musicVolume.SetValueNoSignal(settings.MusicVolume);
+		_sfxVolume.SetValueNoSignal(settings.SfxVolume);
+		_voiceVolume.SetValueNoSignal(settings.VoiceVolume);
+		UpdateVolumeLabels();
+	}
+
+	private void UpdateVolumeLabels()
+	{
+		_musicCheckBox.Text = $"音乐  {_musicVolume.Value}%";
+		_sfxCheckBox.Text = $"音效  {_sfxVolume.Value}%";
+		_voiceCheckBox.Text = $"人物语音  {_voiceVolume.Value}%";
 	}
 
 	private UserSettingsRecord ReadSettingsFromControls()
@@ -140,6 +167,10 @@ public partial class SettingsSection : Control
 			BattleSpeedMultiplier = ClampBattleSpeedMultiplier((int)Math.Round(_battleSpeedMultiplierSlider.Value)),
 			MusicEnabled = _musicCheckBox.ButtonPressed,
 			SfxEnabled = _sfxCheckBox.ButtonPressed,
+			VoiceEnabled = _voiceCheckBox.ButtonPressed,
+			MusicVolume = (int)_musicVolume.Value,
+			SfxVolume = (int)_sfxVolume.Value,
+			VoiceVolume = (int)_voiceVolume.Value,
 			DialogueTypewriterEnabled = _typewriterDialogCheckBox.ButtonPressed,
 			ShowBattleBoard = _showBattleBoardCheckBox.ButtonPressed,
 			LargeMapMovementAnimationEnabled = _largeMapMovementAnimationCheckBox.ButtonPressed,

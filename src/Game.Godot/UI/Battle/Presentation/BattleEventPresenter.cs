@@ -1,5 +1,6 @@
 using Game.Core.Battle;
 using Game.Core.Model.Skills;
+using Game.Presentation.Battle;
 using Game.Godot.Audio;
 using GameRoot = Game.Godot.Game;
 
@@ -7,6 +8,7 @@ namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleEventPresenter(
     BattleBoardView board,
+    IBattleVoiceDirector voices,
     BattleLogDrawer logDrawer,
     Func<BattleState?> stateProvider,
     Func<BattleMessage, bool> schedule)
@@ -29,7 +31,10 @@ internal sealed class BattleEventPresenter(
         if (message is BattleCue cue)
         {
             if (cue.Kind == BattleCueKind.SpeechRequested && !string.IsNullOrWhiteSpace(cue.Speech?.Text))
+            {
                 board.PlaySpeech(cue.UnitId, cue.Speech.Text);
+                if (state.TryGetUnit(cue.UnitId) is { } speaker) voices.Speech(speaker, cue.Speech.Text);
+            }
             else if (cue.Kind == BattleCueKind.FloatTextRequested && !string.IsNullOrWhiteSpace(cue.FloatText?.Text))
                 board.PlayFloatText(cue.UnitId, cue.FloatText.Text, cue.FloatText.Style);
             return;
@@ -50,6 +55,8 @@ internal sealed class BattleEventPresenter(
                 AppendLog($"{unitName} 的天赋【{ResolveTalentName(fact.Detail)}】发动，所有技能冷却重置。");
                 break;
             case BattleFactKind.Damaged:
+                if (fact.Damage is { Amount: > 0 } damage && damage.SourceUnitId != fact.UnitId &&
+                    state.TryGetUnit(fact.UnitId) is { } victim) voices.React(victim, false);
                 PresentDamage(fact, unitName);
                 break;
             case BattleFactKind.BuffApplied:
@@ -127,6 +134,7 @@ internal sealed class BattleEventPresenter(
                 AppendLog($"{unitName} 的天赋【{ResolveTalentName(fact.Detail)}】发动，避免了被击败。");
                 break;
             case BattleFactKind.UnitDefeated:
+                if (state.TryGetUnit(fact.UnitId) is { } fallen) voices.React(fallen, true);
                 AppendLog($"{unitName} 被击败。");
                 break;
             case BattleFactKind.ScopedEffectGranted:

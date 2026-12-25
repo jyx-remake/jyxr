@@ -8,7 +8,7 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost : IRuntimeHost, ISpecialBattleRuntimeHost, IApplicationRuntimeHost, IMiniGameRuntimeHost
 {
 	public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken) =>
-		new(UIRoot.Instance.ShowDialogueAsync(dialogue.Speaker, dialogue.Text, cancellationToken));
+		new(UIRoot.Instance.ShowDialogueAsync(dialogue, cancellationToken));
 
 	public async ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken)
 	{
@@ -17,7 +17,7 @@ public sealed partial class GodotStoryRuntimeHost : IRuntimeHost, ISpecialBattle
 			choice.PromptText,
 			choice.Options.Select(static option => option.Text).ToArray(),
 			choice.Style,
-			cancellationToken);
+			cancellationToken, choice.VoiceId);
 		return choice.Options[visibleIndex].Index;
 	}
 

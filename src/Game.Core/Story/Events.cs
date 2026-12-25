@@ -43,13 +43,15 @@ public sealed record JumpEvent(
 
 public sealed record DialogueContext(
     string Speaker,
-    string Text);
+    string Text,
+    string? VoiceId = null);
 
 public sealed record ChoiceContext(
     string PromptSpeaker,
     string PromptText,
     IReadOnlyList<ChoiceOptionView> Options,
-    ChoiceStyle Style = ChoiceStyle.Regular);
+    ChoiceStyle Style = ChoiceStyle.Regular,
+    string? VoiceId = null);
 
 /// <param name="Index">Opaque source option index that the host must return when this option is selected.</param>
 /// <param name="Text">Option text presented to the player.</param>

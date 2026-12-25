@@ -9,6 +9,33 @@ namespace Game.Tests;
 public sealed class StoryRuntimeTests
 {
     [Fact]
+    public async Task DialogueVoiceIdsUseSourceBeforeInterpolationAndAllowDistinctTakes()
+    {
+        var script = StoryCompiler.Compile("""
+        # start
+        南贤：第$ZHENLONG_LEVEL$关
+        南贤：[#voice=second]第$ZHENLONG_LEVEL$关
+        南贤：[#voice=prompt][#style=bold]继续？
+        - 好
+          return
+        """);
+        var host = new RecordingHost();
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(storyScripts: [script]), host);
+        await session.StoryService.ExecuteAsync("start");
+
+        Assert.Equal(["第1关", "第1关"], host.DialogueTexts);
+        Assert.Equal([VoiceCatalog.LineId("南贤", "第$ZHENLONG_LEVEL$关"), "second", "prompt"], host.VoiceIds);
+        Assert.Equal("dlg_f1244035e1205bf204e6d5f91dc8fe65", VoiceCatalog.LineId("南贤", "年轻人，你醒了。"));
+    }
+
+    [Theory]
+    [InlineData("[#voice=]内容")]
+    [InlineData("[#voice=a][#voice=b]内容")]
+    [InlineData("内容[#voice=a]")]
+    public void InvalidVoiceTagsAreRejected(string text) =>
+        Assert.Throws<StoryCompilationException>(() => StoryCompiler.Compile("# start\n甲：" + text));
+
+    [Fact]
     public async Task Service_ExecutesStrictVariablesBranchAndJump()
     {
         const string source = """
@@ -342,9 +369,16 @@ public sealed class StoryRuntimeTests
         public int SelectedOptionIndex { get; init; }
         public BattleOutcome BattleOutcome { get; init; } = BattleOutcome.Win;
         public bool GameOverInvoked { get; private set; }
-        public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken) { DialogueTexts.Add(dialogue.Text); return ValueTask.CompletedTask; }
+        public List<string?> VoiceIds { get; } = [];
+        public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken)
+        {
+            VoiceIds.Add(dialogue.VoiceId);
+            DialogueTexts.Add(dialogue.Text);
+            return ValueTask.CompletedTask;
+        }
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken)
         {
+            VoiceIds.Add(choice.VoiceId);
             OfferedOptionIndices.AddRange(choice.Options.Select(static option => option.Index));
             return ValueTask.FromResult(SelectedOptionIndex);
         }

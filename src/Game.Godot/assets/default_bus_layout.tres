@@ -2,15 +2,19 @@
 
 [resource]
 bus/0/volume_db = -0.046060562
-bus/1/name = &"Bgm"
+bus/1/name = &"Backing"
 bus/1/solo = false
 bus/1/mute = false
 bus/1/bypass_fx = false
 bus/1/volume_db = 0.0
 bus/1/send = &"Master"
-bus/2/name = &"SFX"
+bus/2/name = &"Bgm"
 bus/2/solo = false
 bus/2/mute = false
 bus/2/bypass_fx = false
 bus/2/volume_db = 0.0
-bus/2/send = &"Master"
+bus/2/send = &"Backing"
+bus/3/name = &"SFX"
+bus/3/send = &"Backing"
+bus/4/name = &"Voice"
+bus/4/send = &"Master"
