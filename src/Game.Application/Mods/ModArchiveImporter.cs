@@ -62,20 +62,31 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
         }
     }
 
-    private ModContext[] LoadMods(string payload)
+    private List<ModContext> LoadMods(string payload)
     {
-        var directories = File.Exists(Path.Combine(payload, ModManifest.FileName))
-            ? [payload]
-            : Directory.GetDirectories(payload).Order(StringComparer.Ordinal).ToArray();
-        if (directories.Length == 0)
-            throw new InvalidDataException("压缩包中没有 MOD，请提供包含 mod.json 的 MOD 文件夹。");
-
-        var mods = directories.Select(path => ModRegistry.LoadMod(projectDataRoot, path)).ToArray();
+        var pending = new Stack<string>();
+        pending.Push(payload);
+        var mods = new List<ModContext>();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var mod in mods)
+        while (pending.TryPop(out var directory))
         {
+            var manifestPath = Path.Combine(directory, ModManifest.FileName);
+            if (!File.Exists(manifestPath))
+            {
+                var children = Directory.GetDirectories(directory);
+                if (children.Length == 0)
+                    throw new InvalidDataException($"压缩包中缺少 MOD 清单：{Path.GetRelativePath(payload, manifestPath)}");
+
+                foreach (var child in children.OrderDescending(StringComparer.Ordinal))
+                    pending.Push(child);
+                continue;
+            }
+
+            var mod = ModRegistry.LoadMod(projectDataRoot, directory);
             if (mod.ModId is "." or ".." || !ids.Add(mod.ModId))
                 throw new InvalidDataException($"压缩包中的 MOD ID 无效或重复：{mod.ModId}");
+
+            mods.Add(mod);
         }
 
         return mods;

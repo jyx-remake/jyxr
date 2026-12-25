@@ -1,7 +1,6 @@
 using Game.Application;
 using Game.Application.Mods;
 using Godot;
-using GodotFileAccess = global::Godot.FileAccess;
 
 namespace Game.Godot.UI.ModLauncher;
 
@@ -9,20 +8,22 @@ public partial class ModLauncherPanel : Control
 {
 	private const string ClientAuthor = "虹乡俗人";
 	private const string ClientVersionSetting = "application/config/version";
-	private const string StoragePermission = "android.permission.MANAGE_EXTERNAL_STORAGE";
 	private readonly IDiagnosticLogger _logger = new GodotDiagnosticLogger(GD.Print, GD.PushWarning, GD.PushError);
 
 	private ModShowcasePage _showcasePage = null!;
 	private Button _startLoadoutButton = null!;
 	private Button _importModButton = null!;
 	private FileDialog _importModDialog = null!;
-	private Label _clientVersionLabel = null!;
 	private ColorRect _loadingOverlay = null!;
 	private Label _loadingTitleLabel = null!;
 	private ProjectDataRoot _projectDataRoot = null!;
+	private ModLauncherRuntime _launcher = null!;
+	private AndroidStorageAccess? _storageAccess;
 	private string _modSetupMessage = string.Empty;
 	private bool _waitingForStoragePermission;
 	private bool _isBusy;
+	private bool HasStoragePermission => _storageAccess?.IsGranted ?? true;
+	private bool CanUpdatePanel => IsInstanceValid(this) && IsInsideTree();
 
 	public override void _Ready()
 	{
@@ -30,22 +31,23 @@ public partial class ModLauncherPanel : Control
 		_startLoadoutButton = GetNode<Button>("%StartLoadoutButton");
 		_importModButton = GetNode<Button>("%ImportModButton");
 		_importModDialog = GetNode<FileDialog>("%ImportModDialog");
-		_clientVersionLabel = GetNode<Label>("%ClientVersionLabel");
+		var clientVersionLabel = GetNode<Label>("%ClientVersionLabel");
 		_loadingOverlay = GetNode<ColorRect>("%LoadingOverlay");
 		_loadingTitleLabel = GetNode<Label>("%LoadingTitleLabel");
 
 		var clientVersion = ProjectSettings.GetSetting(ClientVersionSetting).AsString();
-		_clientVersionLabel.Text = $"XR 客户端 v{clientVersion} · 重制：{ClientAuthor} · 原作：汉家松鼠";
-		_startLoadoutButton.Pressed += OnStartPressed;
-		_importModButton.Visible = OS.HasFeature("android");
-		_importModButton.Pressed += OnImportPressed;
-		_importModDialog.FileSelected += OnImportFileSelected;
-		_showcasePage.SelectionChanged += RefreshActions;
-		_showcasePage.RefreshRequested += OnRefreshRequested;
+		clientVersionLabel.Text = $"XR 客户端 v{clientVersion} · 重制：{ClientAuthor} · 原作：汉家松鼠";
+
+		if (OS.HasFeature("android"))
+		{
+			_storageAccess = new AndroidStorageAccess(GetTree());
+			_storageAccess.PermissionGranted += RefreshAfterStoragePermissionGranted;
+		}
 
 		_projectDataRoot = ProjectDataRootResolver.Resolve();
-		var permissionHint = OS.HasFeature("android") || OS.HasFeature("web_android")
-			? "权限：需要开启“允许管理所有文件”，才能读取 MOD 和保存游戏数据。"
+		_launcher = new ModLauncherRuntime(_projectDataRoot);
+		var permissionHint = _storageAccess is not null || OS.HasFeature("web_android")
+			? $"权限：{GetStoragePermissionInstructions()}"
 			: "权限：确认当前用户可以读取 MOD 目录和其中的文件。";
 		_modSetupMessage =
 			$"未找到可用的 MOD，请依次检查：\n\n" +
@@ -54,60 +56,68 @@ public partial class ModLauncherPanel : Control
 			$"文件：请将完整 MOD 解压到下方目录，避免多套一层文件夹；每个 MOD 文件夹内应直接包含 mod.json，主 MOD 还需包含 data 文件夹和所需资源包。\n\n" +
 			$"扫描目录：{_projectDataRoot.ModsDirectoryPath}\n\n" +
 			"处理后点击“重新扫描”。";
+
+		_startLoadoutButton.Pressed += OnStartPressed;
+		_importModButton.Visible = _storageAccess is not null;
+		_importModButton.Pressed += OnImportPressed;
+		_importModDialog.FileSelected += OnImportFileSelected;
+		_showcasePage.SelectionChanged += RefreshActions;
+		_showcasePage.RefreshRequested += OnRefreshRequested;
 		OnRefreshRequested();
+	}
+
+	public override void _ExitTree()
+	{
+		_storageAccess?.Dispose();
+		_storageAccess = null;
 	}
 
 	public override void _Notification(int what)
 	{
-		if (what == NotificationApplicationFocusIn && IsNodeReady() && !_isBusy && _waitingForStoragePermission)
-		{
-			RefreshMods();
-		}
+		if (what == NotificationApplicationFocusIn)
+			RefreshAfterStoragePermissionGranted();
 	}
 
-	private static bool HasStoragePermission() =>
-		!OS.HasFeature("android") || OS.GetGrantedPermissions().Contains(StoragePermission);
+	private void RefreshAfterStoragePermissionGranted()
+	{
+		if (_waitingForStoragePermission && IsNodeReady() && !_isBusy && HasStoragePermission)
+			RefreshMods();
+	}
 
 	private void OnRefreshRequested()
 	{
 		if (_isBusy) return;
-		if (HasStoragePermission())
+		if (HasStoragePermission)
 		{
 			RefreshMods();
 			return;
 		}
 
 		ShowStoragePermissionRequired();
-		_waitingForStoragePermission = true;
-		if (OS.RequestPermission(StoragePermission))
-		{
-			RefreshMods();
-		}
+		_storageAccess?.Request();
+		RefreshAfterStoragePermissionGranted();
 	}
+
+	private string GetStoragePermissionInstructions() => _storageAccess is { UsesLegacyPermissions: true }
+		? "请允许应用访问设备上的文件。若系统未弹出授权窗口，请在系统设置的应用权限中开启存储权限。"
+		: "请在系统授权页面开启“允许管理所有文件”。";
 
 	private void ShowStoragePermissionRequired()
 	{
+		_waitingForStoragePermission = true;
 		_showcasePage.SetEmptyStateMessage(
 			"需要文件访问权限\n\n" +
-			"请在系统授权页面开启“允许管理所有文件”，返回游戏后将自动扫描 MOD。\n\n" +
-			"如果尚未授权，请点击“前往授权”。\n\n" +
+			$"{GetStoragePermissionInstructions()}\n\n" +
+			"点击“前往授权”，授权后将自动扫描 MOD。\n\n" +
 			$"数据目录：{_projectDataRoot.Path}");
 		_showcasePage.SetRefreshButtonText("前往授权");
 		_showcasePage.Configure([], LauncherSettingsRecord.Empty);
 	}
 
-	private void OnStartPressed()
-	{
-		if (_showcasePage.ResolvedLoadout is { } loadout)
-		{
-			OnStartRequested(loadout);
-		}
-	}
-
 	private void RefreshActions()
 	{
 		_startLoadoutButton.Disabled = _showcasePage.ResolvedLoadout is null || _isBusy;
-		_importModButton.Disabled = _isBusy || !HasStoragePermission();
+		_importModButton.Disabled = _isBusy || !HasStoragePermission;
 	}
 
 	private void SetBusy(bool busy, string? title = null)
@@ -121,7 +131,7 @@ public partial class ModLauncherPanel : Control
 	private void OnImportPressed()
 	{
 		if (_isBusy) return;
-		if (!HasStoragePermission())
+		if (!HasStoragePermission)
 		{
 			OnRefreshRequested();
 			return;
@@ -136,45 +146,28 @@ public partial class ModLauncherPanel : Control
 		try
 		{
 			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-			var ids = await Task.Run(() => ImportArchive(path));
-			if (RefreshMods())
+			if (!CanUpdatePanel) return;
+
+			var ids = await Task.Run(() => _launcher.ImportArchive(path));
+			if (CanUpdatePanel && RefreshMods())
 				_showcasePage.ShowMessage($"导入完成：{string.Join("、", ids)}", isError: false);
 		}
 		catch (Exception exception)
 		{
 			_logger.Error("Importing MOD archive failed.", exception);
-			_showcasePage.ShowLoadError($"导入失败：{exception.Message}");
+			if (CanUpdatePanel)
+				_showcasePage.ShowLoadError($"导入失败：{exception.Message}");
 		}
 		finally
 		{
-			SetBusy(false);
+			if (CanUpdatePanel)
+				SetBusy(false);
 		}
-	}
-
-	private IReadOnlyList<string> ImportArchive(string path)
-	{
-		// Android's system picker returns content:// URIs; System.IO cannot open them.
-		using var source = GodotFileAccess.Open(path, GodotFileAccess.ModeFlags.Read)
-			?? throw new IOException($"无法读取所选 ZIP：{GodotFileAccess.GetOpenError()}");
-		Directory.CreateDirectory(_projectDataRoot.LauncherDirectoryPath);
-		var archivePath = Path.Combine(_projectDataRoot.LauncherDirectoryPath, $"archive-{Guid.NewGuid():N}.zip");
-		using var archive = new FileStream(archivePath, FileMode.CreateNew, System.IO.FileAccess.ReadWrite,
-			FileShare.None, bufferSize: 81920, FileOptions.DeleteOnClose);
-		while (true)
-		{
-			var buffer = source.GetBuffer(1024 * 1024);
-			if (buffer.Length == 0) break;
-			archive.Write(buffer);
-		}
-		if (source.GetError() is not (Error.Ok or Error.FileEof))
-			throw new IOException("读取 ZIP 文件失败。");
-		archive.Position = 0;
-		return new ModArchiveImporter(_projectDataRoot).Import(archive);
 	}
 
 	private bool RefreshMods()
 	{
-		if (!HasStoragePermission())
+		if (!HasStoragePermission)
 		{
 			ShowStoragePermissionRequired();
 			return false;
@@ -185,15 +178,14 @@ public partial class ModLauncherPanel : Control
 		_showcasePage.SetRefreshButtonText("重新扫描");
 		try
 		{
-			var mods = new ModRegistry(_projectDataRoot).DiscoverMods();
-			var settings = new LauncherSettingsStore(_projectDataRoot.LauncherSettingsPath).LoadOrEmpty();
+			var (mods, settings) = _launcher.Scan();
 			_showcasePage.Configure(mods, settings);
 			return true;
 		}
 		catch (Exception exception)
 		{
 			_showcasePage.Configure([], LauncherSettingsRecord.Empty);
-			GD.PushError(exception.ToString());
+			_logger.Error("Scanning for MODs failed.", exception);
 			_showcasePage.ShowLoadError(FormatLoadError(exception));
 			return false;
 		}
@@ -206,9 +198,9 @@ public partial class ModLauncherPanel : Control
 		_ => $"加载失败，请检查客户端与 MOD 版本是否匹配、文件是否完整。\n详细原因：{exception.Message}",
 	};
 
-	private async void OnStartRequested(ModLoadout loadout)
+	private async void OnStartPressed()
 	{
-		if (_isBusy)
+		if (_isBusy || _showcasePage.ResolvedLoadout is not { } loadout)
 		{
 			return;
 		}
@@ -218,29 +210,17 @@ public partial class ModLauncherPanel : Control
 		try
 		{
 			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-			GameRuntimeBootstrap.Initialize(loadout, GetTree());
-			SaveLauncherSettings(loadout);
-			var error = GetTree().ChangeSceneToFile(GameFlow.MainMenuScenePath);
-			if (error != Error.Ok)
-			{
-				throw new InvalidOperationException($"Changing to main menu failed: {error}.");
-			}
+			if (CanUpdatePanel)
+				_launcher.Start(loadout, GetTree());
 		}
 		catch (Exception exception)
 		{
-			SetBusy(false);
-			GD.PushError(exception.ToString());
-			_showcasePage.ShowLoadError(FormatLoadError(exception));
+			_logger.Error("Starting the selected MOD loadout failed.", exception);
+			if (CanUpdatePanel)
+			{
+				SetBusy(false);
+				_showcasePage.ShowLoadError(FormatLoadError(exception));
+			}
 		}
 	}
-
-	private void SaveLauncherSettings(ModLoadout loadout)
-	{
-		var store = new LauncherSettingsStore(_projectDataRoot.LauncherSettingsPath);
-		store.Save(new LauncherSettingsRecord(
-			LauncherSettingsRecord.CurrentVersion,
-			loadout.PrimaryMod.ModId,
-			loadout.AddonMods.Select(static mod => mod.ModId).ToArray()));
-	}
-
 }

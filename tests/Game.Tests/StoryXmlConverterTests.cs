@@ -243,7 +243,27 @@ public sealed class StoryXmlConverterCommandTests : IDisposable
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => Run(input))));
 
         Assert.All(results, result => Assert.Equal(0, result));
-        Assert.Equal(4, Directory.GetFiles(_directory, "*.story").Length);
+        var outputs = Directory.GetFiles(_directory, "*.story");
+        Assert.Equal(4, outputs.Length);
+        var expected = Encoding.UTF8.GetBytes("# 测试\n主角：你好\n");
+        Assert.All(outputs, path => Assert.Equal(expected, File.ReadAllBytes(path)));
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Run_ConcurrentConversionsToSameExplicitOutputAllowOnlyOneWriter()
+    {
+        var inputs = Enumerable.Range(0, 4)
+            .Select(i => Write($"input-{i}.xml", ValidXml.Replace("你好", $"你好{i}")))
+            .ToArray();
+        var output = Path.Combine(_directory, "output.story");
+
+        var results = await Task.WhenAll(inputs.Select(input => Task.Run(() => Run(input, output))));
+
+        Assert.Equal([0, 1, 1, 1], results.Order());
+        var winner = Array.IndexOf(results, 0);
+        Assert.Equal([output], Directory.GetFiles(_directory, "*.story"));
+        Assert.Equal(Encoding.UTF8.GetBytes($"# 测试\n主角：你好{winner}\n"), File.ReadAllBytes(output));
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 

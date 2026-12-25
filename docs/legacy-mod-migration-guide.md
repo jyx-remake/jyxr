@@ -108,6 +108,8 @@ dotnet run --project tools/StoryXmlConverter -- "path/to/main.xml" "path/to/main
 
 默认输出位于输入文件旁，依次选用 `main.converted.story`、`main.converted-2.story` 等可用文件名。指定的输出路径已存在时转换失败。工具先完成转换并调用 `Game.StoryDsl` 校验语法，再写入 UTF-8 无 BOM 文件。成功返回退出码 `0`，失败返回 `1`，XML 和 DSL 错误会标明对应文件及位置。
 
+并发转换时，默认输出会各自使用不同的文件名。多个进程指定同一个输出路径时，只有成功新建文件的进程能写入。请等工具成功退出后再使用输出文件，写入途中强制终止进程可能留下不完整的文件。
+
 转换规则包含以下内容。
 
 - `story@name` 转成段头，对白、选项和战斗结果转成对应的缩进结构。
