@@ -139,11 +139,14 @@ internal sealed class StoryStateCommands
     }
 
     [StoryCommand("journal", "log")]
-    public void Journal(string text)
-    {
-        _session.State.Journal.Append(_session.State.Clock, text);
-        _session.Events.Publish(new JournalChangedEvent());
-    }
+    public void Journal(string text, IReadOnlyList<string>? characterIds = null) =>
+        _session.Narrative.Note(text, characterIds ?? []);
+
+    [StoryCommand("quest_set")]
+    public void QuestSet(string questId, string stageId) => _session.Quests.Select(questId, stageId);
+
+    [StoryCommand("quest_clear")]
+    public void QuestClear(string questId) => _session.Quests.Select(questId, null);
 
     [StoryCommand("set_flag")]
     public void SetFlag(string name) => _variableMutations.Assign(name, ExpressionValue.FromBoolean(true));

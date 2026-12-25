@@ -44,6 +44,8 @@
 
 `Party` 是全局伙伴名册，`Members`、`Followers`、`Reserves` 三个池子中的实例互斥。入队和跟随优先移动既有实例；离队移入后备池，保留成长、装备与技能。存档角色记录覆盖整个名册。
 
+[叙事记录](quests.md)由当前会话的 `NarrativeService` 在外层流程提交时汇总。队伍与跟随者的并集决定同行变化，任务按已提交事实求值。手记、任务经过和列传共读 `GameState.Journal`。读档和回滚只重建查询结果与同行基线。
+
 `Inventory` 使用有序条目表示堆叠物品和独立装备；带实例差异的装备独立保存。`ChestState` 复用 Inventory，存取规则由 `ChestService` 执行。装备实例序列属于 GameState，由 `EquipmentInstanceFactory` 统一分配。
 
 背包、储物箱与洗练选装共用 `ItemTagBar`，标签来自当前候选物品的 definition。`ItemCatalogFilter` 在 Presentation 中管理分类、标签与匹配规则；数据刷新保留仍有效的标签，切换分类或标签消失时回到全部。洗练选装只展示装备标签，包含白装堆叠与独立装备。

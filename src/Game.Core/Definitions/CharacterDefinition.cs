@@ -20,7 +20,8 @@ public sealed record CharacterDefinition(
     CharacterGender Gender = CharacterGender.Neutral,
     string? GrowTemplate = null,
     bool ArenaEnabled = false,
-    IReadOnlyList<string>? SpecialSkillIds = null)
+    IReadOnlyList<string>? SpecialSkillIds = null,
+    string? Biography = null)
 {
     [JsonIgnore]
     public IReadOnlyList<TalentDefinition> Talents { get; private set; } = [];

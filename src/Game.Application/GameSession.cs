@@ -61,6 +61,8 @@ public sealed class GameSession
         MapService = new MapService(this);
         StoryTimeKeyExpirationService = new StoryTimeKeyExpirationService(this);
         StoryService = new StoryService(this, storyRuntimeHost);
+        Quests = new QuestService(this);
+        Narrative = new NarrativeService(this);
     }
 
     public SessionEvents Events { get; } = new();
@@ -93,6 +95,8 @@ public sealed class GameSession
     public MapService MapService { get; }
     public StoryTimeKeyExpirationService StoryTimeKeyExpirationService { get; }
     public StoryService StoryService { get; }
+    public QuestService Quests { get; }
+    public NarrativeService Narrative { get; }
 
     public void ReplaceState(GameState state)
     {
@@ -100,6 +104,8 @@ public sealed class GameSession
         GameExpressionSymbols.ValidateDynamicVariables(state, StoryExecutionContext.Empty);
         State = state;
         Execution.Reset();
+        Quests.Reset();
+        Narrative.Reset();
     }
 
     public void ReplaceProfile(GameProfile profile) => Profile = profile;

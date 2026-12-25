@@ -6,9 +6,10 @@ namespace Game.Godot.UI;
 
 public partial class JournalEntryLabel : Label
 {
-    public void Setup(JournalEntry entry)
+    public void Setup(JournalEntry entry, string? title)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        Text = $"{ClockFormatter.FormatLogPrefixCn(ClockState.Restore(entry.Timestamp))}，{entry.Text}";
+        var subject = title is null ? "" : $"　《{title}》";
+        Text = $"{ClockFormatter.FormatLogPrefixCn(ClockState.Restore(entry.Timestamp))}{subject}\n{entry.Text}";
     }
 }

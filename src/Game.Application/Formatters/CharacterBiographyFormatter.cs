@@ -1,32 +1,23 @@
 using Game.Core.Abstractions;
+using Game.Core.Model;
 using Game.Core.Model.Character;
 
 namespace Game.Application.Formatters;
 
 public static class CharacterBiographyFormatter
 {
-    public static string FormatCn(CharacterInstance character, IContentRepository contentRepository)
+    public static string FormatCn(CharacterInstance character, IContentRepository content, JournalState journal)
     {
-        ArgumentNullException.ThrowIfNull(character);
-        ArgumentNullException.ThrowIfNull(contentRepository);
+        var definition = character.Definition;
+        var introduction = definition.Biography;
+        if (introduction is null && content.TryGetResource($"人物.{definition.Id}", out var resource))
+            introduction = resource.Value.Trim();
 
-        foreach (var key in GetCandidateKeys(character))
-        {
-            if (contentRepository.TryGetResource(key, out var resource) &&
-                !string.IsNullOrWhiteSpace(resource.Value))
-            {
-                return resource.Value.Trim();
-            }
-        }
-
-        return "暂无人物传记。";
-    }
-
-    private static IEnumerable<string> GetCandidateKeys(CharacterInstance character)
-    {
-        yield return $"人物.{character.Name}";
-        yield return $"人物.{character.Definition.Name}";
-        yield return $"人物.{character.Id}";
-        yield return $"人物.{character.Definition.Id}";
+        var history = journal.ForCharacter(character.Id)
+            .Select(e => $"{ClockFormatter.FormatDateTimeCn(ClockState.Restore(e.Timestamp))}\n{e.Text}");
+        var events = string.Join("\n\n", history);
+        if (string.IsNullOrWhiteSpace(introduction)) introduction = "此人来历，尚待打听。";
+        if (events.Length == 0) events = "尚无往事。";
+        return $"【人物小传】\n{introduction}\n\n【江湖往事】\n{events}";
     }
 }

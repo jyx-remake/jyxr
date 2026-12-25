@@ -53,6 +53,12 @@ public partial class LargeMapView : Control
 
 	public bool HasBackground => _background.Texture is not null;
 
+	internal void RefreshQuestMarkers()
+	{
+		foreach (var marker in _locations.GetChildren().OfType<LargeMapMarker>())
+			marker.RefreshQuestMarker();
+	}
+
 	public override void _Ready()
 	{
 		_mapSurface = GetNode<Control>("%MapSurface");

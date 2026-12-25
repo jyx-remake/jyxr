@@ -2,11 +2,26 @@ using Game.Core.Persistence;
 
 namespace Game.Core.Model;
 
+public enum JournalKind { Note, Stage, Objective, Companion, Deadline }
+
+public sealed record JournalLink(
+    JournalKind Kind,
+    IReadOnlyList<string> CharacterIds,
+    string? QuestId = null,
+    string? StageId = null,
+    string? ObjectiveId = null,
+    bool InJournal = true);
+
 public sealed class JournalState
 {
     private readonly List<JournalEntry> _entries = [];
+    private readonly HashSet<(string Quest, string Stage, string? Objective)> _milestones = [];
 
     public IReadOnlyList<JournalEntry> Entries => _entries;
+    public IEnumerable<JournalEntry> Timeline => _entries.Where(e => e.Link?.InJournal != false);
+    public IEnumerable<JournalEntry> ForQuest(string id) => _entries.Where(e => e.Link?.QuestId == id);
+    public IEnumerable<JournalEntry> ForCharacter(string id) =>
+        _entries.Where(e => e.Link is null ? id == Party.HeroCharacterId : e.Link.CharacterIds.Contains(id, StringComparer.Ordinal));
 
     public static JournalState Restore(JournalRecord? record)
     {
@@ -18,7 +33,7 @@ public sealed class JournalState
 
         foreach (var entry in record.Entries)
         {
-            state._entries.Add(JournalEntry.Restore(entry));
+            state.Append(JournalEntry.Restore(entry));
         }
 
         return state;
@@ -29,7 +44,15 @@ public sealed class JournalState
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-        _entries.Add(JournalEntry.FromClock(clock, text));
+        Append(JournalEntry.FromClock(clock, text));
+    }
+
+    public void Append(JournalEntry entry)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entry.Text);
+        if (entry.Link is { Kind: JournalKind.Stage or JournalKind.Objective, QuestId: { } quest, StageId: { } stage } link
+            && !_milestones.Add((quest, stage, link.ObjectiveId))) return;
+        _entries.Add(entry);
     }
 
     public JournalRecord ToRecord() =>
@@ -38,7 +61,8 @@ public sealed class JournalState
 
 public sealed record JournalEntry(
     ClockRecord Timestamp,
-    string Text)
+    string Text,
+    JournalLink? Link = null)
 {
     public static JournalEntry FromClock(ClockState clock, string text)
     {
@@ -54,8 +78,8 @@ public sealed record JournalEntry(
         ArgumentNullException.ThrowIfNull(record.Timestamp);
         ArgumentException.ThrowIfNullOrWhiteSpace(record.Text);
 
-        return new JournalEntry(record.Timestamp, record.Text);
+        return new JournalEntry(record.Timestamp, record.Text, record.Link);
     }
 
-    public JournalEntryRecord ToRecord() => new(Timestamp, Text);
+    public JournalEntryRecord ToRecord() => new(Timestamp, Text, Link);
 }

@@ -17,6 +17,8 @@ public sealed class StoryState
 
     public string? LastStoryId { get; private set; }
 
+    public QuestBook Quests { get; private init; } = new();
+
     public static StoryState Restore(StoryStateRecord? record)
     {
         if (record is null)
@@ -24,7 +26,7 @@ public sealed class StoryState
             return new StoryState();
         }
 
-        var state = new StoryState();
+        var state = new StoryState { Quests = QuestBook.Restore(record.Quests) };
         foreach (var (name, variable) in record.Variables)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -144,7 +146,8 @@ public sealed class StoryState
             _timeKeys.Values
                 .OrderBy(static timeKey => timeKey.Key, StringComparer.Ordinal)
                 .Select(static timeKey => timeKey.ToRecord())
-                .ToArray());
+                .ToArray(),
+            Quests.ToRecord());
 }
 
 public sealed class StoryTimeKeyState

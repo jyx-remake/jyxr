@@ -52,6 +52,7 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 		_session = session;
 		_sessionEvents = session.Events;
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<MapChangedEvent>(OnMapChanged));
+		_sessionSubscriptions.Add(_sessionEvents.Subscribe<QuestBookChangedEvent>(_ => ui.RefreshHud()));
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<MapReturnedEvent>(OnMapReturned));
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<ClockChangedEvent>(OnClockChanged));
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<CurrencyChangedEvent>(OnCurrencyChanged));
