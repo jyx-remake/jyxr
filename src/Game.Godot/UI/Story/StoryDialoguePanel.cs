@@ -23,6 +23,7 @@ public partial class StoryDialoguePanel : Control
 	private sealed record DialoguePage(float Offset, int Start, int End);
 
 	public int PresentationVersion { get; private set; }
+	public bool Skipping => _isSkipping || Input.IsActionPressed("ui-ctrl");
 
 	public override void _Ready()
 	{

@@ -196,6 +196,15 @@ theme_override_font_sizes/font_size = 32
 button_pressed = true
 text = "音乐"
 
+[node name="MusicVolume" type="HSlider" parent="ExperienceCard/ExperienceContent/ExperienceOptions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+step = 1.0
+value = 100.0
+
 [node name="SfxCheckBox" type="CheckBox" parent="ExperienceCard/ExperienceContent/ExperienceOptions" unique_id=1339159975]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(300, 62)
@@ -203,6 +212,32 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 32
 button_pressed = true
 text = "音效"
+
+[node name="SfxVolume" type="HSlider" parent="ExperienceCard/ExperienceContent/ExperienceOptions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+step = 1.0
+value = 100.0
+
+[node name="VoiceCheckBox" type="CheckBox" parent="ExperienceCard/ExperienceContent/ExperienceOptions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+button_pressed = true
+text = "人物语音"
+
+[node name="VoiceVolume" type="HSlider" parent="ExperienceCard/ExperienceContent/ExperienceOptions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+step = 1.0
+value = 100.0
 
 [node name="AutoSaveCheckBox" type="CheckBox" parent="ExperienceCard/ExperienceContent/ExperienceOptions" unique_id=1600273380]
 unique_name_in_owner = true

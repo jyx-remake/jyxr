@@ -1,7 +1,7 @@
 using Game.Core.Battle;
 using Game.Core.Definitions;
 using Game.Core.Model;
-using Game.Core.Model.Character;
+using Game.Presentation.Battle;
 using Game.Core.Model.Skills;
 using Game.Godot.Resources;
 using Game.Godot.Audio;
@@ -12,6 +12,7 @@ namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleSkillPresentationController(
     BattleScreen owner,
+    IBattleVoiceDirector voices,
     BattleBoardView board,
     Control overlayRoot,
     PackedScene legendOverlayScene,
@@ -40,7 +41,7 @@ internal sealed class BattleSkillPresentationController(
             case BattleCue { Kind: BattleCueKind.SpeechRequested } cue:
                 presentation.EnqueueImpact(() => eventPresenter().PresentImmediate(cue));
                 return true;
-            case BattleFact { Kind: BattleFactKind.Damaged or BattleFactKind.BuffApplied or
+            case BattleFact { Kind: BattleFactKind.Damaged or BattleFactKind.UnitDefeated or BattleFactKind.BuffApplied or
                 BattleFactKind.BuffResisted or BattleFactKind.BuffRemoved or BattleFactKind.BuffReduced or BattleFactKind.Healed or
                 BattleFactKind.Lifesteal or BattleFactKind.MpDamaged or BattleFactKind.MpRecovered or BattleFactKind.ActionGaugeChanged or
                 BattleFactKind.SkillCooldownsReset or
@@ -76,9 +77,9 @@ internal sealed class BattleSkillPresentationController(
         _board.ApplyUnitFacing(unit.Id, unit.Facing);
         _active = new Presentation(
             this,
-            unit.Id,
-            unit.Character.Name,
-            unit.Character.Gender,
+            unit,
+            voices,
+            result.Messages,
             AssetResolver.LoadTexture(unit.Character.Portrait),
             action.SkillCast ?? BattleSkillCastInfo.Create(skill, skill),
             action.ImpactedPositions);
@@ -107,9 +108,9 @@ internal sealed class BattleSkillPresentationController(
 
     private sealed class Presentation(
         BattleSkillPresentationController controller,
-        string actingUnitId,
-        string actingUnitName,
-        CharacterGender gender,
+        BattleUnit actor,
+        IBattleVoiceDirector voiceDirector,
+        IReadOnlyList<BattleMessage> messages,
         Texture2D? portrait,
         BattleSkillCastInfo skillCast,
         IReadOnlyList<GridPosition> impacts)
@@ -117,7 +118,7 @@ internal sealed class BattleSkillPresentationController(
         private readonly List<Action> _skillNameActions = [];
         private readonly List<Action> _impactActions = [];
         private readonly List<Action> _impactFloatActions = [];
-        public string ActingUnitId { get; } = actingUnitId;
+        public string ActingUnitId { get; } = actor.Id;
         public BattleSkillCastInfo SkillCast { get; } = skillCast;
         public void EnqueueSkillName(Action action) => _skillNameActions.Add(action);
         public void EnqueueImpact(Action action) => _impactActions.Add(action);
@@ -127,12 +128,15 @@ internal sealed class BattleSkillPresentationController(
         {
             if (SkillCast.IsLegend)
             {
-                PlayLegendIntroSfx(gender);
+                voiceDirector.Cast(actor, SkillCast, messages);
+                var effects = GameRoot.Config.LegendEffectSfxIds;
+                if (effects.Count > 0) AudioManager.Instance.PlaySfx(effects[Random.Shared.Next(effects.Count)]);
                 if (!string.IsNullOrWhiteSpace(SkillCast.ScreenEffectAnimationId))
-                    await controller.ShowLegendOverlayAsync(actingUnitName, portrait, SkillCast);
+                    await controller.ShowLegendOverlayAsync(actor.Character.Name, portrait, SkillCast);
             }
             controller._board.PlayAttack(ActingUnitId);
             await controller.WaitAsync(SkillNameDelay);
+            if (!SkillCast.IsLegend) voiceDirector.Cast(actor, SkillCast, messages);
             Flush(_skillNameActions);
             await controller.WaitAsync(SkillImpactDelay - SkillNameDelay);
             if (!string.IsNullOrWhiteSpace(SkillCast.AudioId)) AudioManager.Instance.PlaySfx(SkillCast.AudioId);
@@ -148,14 +152,5 @@ internal sealed class BattleSkillPresentationController(
             foreach (var action in actions) action();
             actions.Clear();
         }
-
-        private static void PlayLegendIntroSfx(CharacterGender value)
-        {
-            AudioManager.Instance.PlaySfx(PickRandom(value == CharacterGender.Female
-                ? GameRoot.Config.LegendFemaleVoiceSfxIds : GameRoot.Config.LegendMaleVoiceSfxIds));
-            AudioManager.Instance.PlaySfx(PickRandom(GameRoot.Config.LegendEffectSfxIds));
-        }
-
-        private static string PickRandom(IReadOnlyList<string> ids) => ids[Random.Shared.Next(ids.Count)];
     }
 }

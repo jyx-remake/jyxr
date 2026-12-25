@@ -101,14 +101,23 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		_logDrawer = GetNode<BattleLogDrawer>("%BattleLogDrawer");
 		_overlayRoot = GetNode<Control>("%OverlayRoot");
 		_panels = new PanelHost(_overlayRoot);
+		var originalState = GameRoot.State;
+		bool IsCurrent() => GodotObject.IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion() &&
+			ReferenceEquals(originalState, GameRoot.State);
+		IBattleVoiceDirector voices = new BattleVoiceDirector(GameRoot.Config,
+			(clip, priority) => IsCurrent() && GameRoot.Audio.TryPlayVoice(this, clip, (int)priority),
+			() => System.Environment.TickCount64, Random.Shared,
+			clip => IsCurrent() && AssetResolver.LoadAudio(clip) is not null);
 		_skillPresentationController = new BattleSkillPresentationController(
 			this,
+			voices,
 			_boardGrid,
 			_overlayRoot,
 			BattleLegendOverlayScene,
 			() => _eventPresenter);
 		_eventPresenter = new BattleEventPresenter(
 			_boardGrid,
+			voices,
 			_logDrawer,
 			() => _state,
 			_skillPresentationController.Schedule);
@@ -215,6 +224,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 
 	public override void _ExitTree()
 	{
+		GameRoot.Audio.StopVoice(this);
 		_surrenderCoordinator.Cancel();
 		_settingsController.RestoreTimeScale();
 		base._ExitTree();

@@ -37,7 +37,7 @@ internal sealed partial class StoryRuntimeSession
             choice.Prompt.Speaker,
             choice.Prompt.Text,
             optionViews,
-            choice.Style);
+            choice.Style, choice.Prompt.VoiceId);
 
         yield return StepResult.FromEvent(new ChoiceOfferedEvent(context));
 

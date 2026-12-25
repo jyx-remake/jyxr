@@ -11,8 +11,20 @@ internal sealed class StoryPresentationCoordinator(
 	StoryVideoPlayer video,
 	StoryVisualEffects effects)
 {
-	public Task ShowDialogueAsync(string speaker, string text, CancellationToken cancellationToken = default) =>
-		dialogue.ShowAsync(speaker, text, cancellationToken);
+	private IDisposable? _voice;
+
+	private IDisposable? StartVoice(string? lineId, bool skippable)
+	{
+		_voice?.Dispose();
+		return _voice = skippable && dialogue.Skipping ? null : Game.Audio.PlayDialogue(lineId);
+	}
+
+	public async Task ShowDialogueAsync(DialogueContext line, CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		using var voice = StartVoice(line.VoiceId, skippable: true);
+		await dialogue.ShowAsync(line.Speaker, line.Text, cancellationToken);
+	}
 
 	public Task ShowIntertitleAsync(
 		string text,
@@ -21,6 +33,7 @@ internal sealed class StoryPresentationCoordinator(
 		double speed = 36d,
 		CancellationToken cancellationToken = default)
 	{
+		_voice?.Dispose();
 		dialogue.HidePanel();
 		regularChoices.HidePanel();
 		boldChoices.HidePanel();
@@ -30,6 +43,7 @@ internal sealed class StoryPresentationCoordinator(
 	public Task ShowVideoAsync(VideoStream stream, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(stream);
+		_voice?.Dispose();
 		dialogue.HidePanel();
 		regularChoices.HidePanel();
 		boldChoices.HidePanel();
@@ -42,8 +56,11 @@ internal sealed class StoryPresentationCoordinator(
 		string prompt,
 		IReadOnlyList<string> options,
 		ChoiceStyle style = ChoiceStyle.Regular,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default, string? voiceId = null)
 	{
+		cancellationToken.ThrowIfCancellationRequested();
+		dialogue.StopSkipping();
+		using var voice = StartVoice(voiceId, skippable: false);
 		return await ShowChoicesCoreAsync(speaker, prompt, options, style, false, cancellationToken)
 			?? throw new InvalidOperationException("A required choice must return a selection.");
 	}
@@ -53,8 +70,14 @@ internal sealed class StoryPresentationCoordinator(
 		string prompt,
 		IReadOnlyList<string> options,
 		ChoiceStyle style = ChoiceStyle.Regular,
-		CancellationToken cancellationToken = default) =>
-		ShowChoicesCoreAsync(speaker, prompt, options, style, true, cancellationToken);
+		CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		dialogue.StopSkipping();
+		_voice?.Dispose();
+		_voice = null;
+		return ShowChoicesCoreAsync(speaker, prompt, options, style, true, cancellationToken);
+	}
 
 	private Task<int?> ShowChoicesCoreAsync(
 		string? speaker,
@@ -70,7 +93,6 @@ internal sealed class StoryPresentationCoordinator(
 			throw new InvalidOperationException("Choices cannot be empty.");
 		}
 
-		dialogue.StopSkipping();
 		dialogue.HidePanel();
 		regularChoices.HidePanel();
 		boldChoices.HidePanel();
@@ -88,6 +110,8 @@ internal sealed class StoryPresentationCoordinator(
 
 	public void Reset()
 	{
+		_voice?.Dispose();
+		_voice = null;
 		dialogue.ResetImmediate();
 		regularChoices.HidePanel();
 		boldChoices.HidePanel();

@@ -10,7 +10,8 @@ internal sealed partial class StoryParser
         var speaker = line.Text[..separator].Trim();
         var text = line.Text[(separator + 1)..].Trim();
         string? style = null;
-        if (text.StartsWith("[#", StringComparison.Ordinal))
+        string? voiceId = null;
+        while (text.StartsWith("[#", StringComparison.Ordinal))
         {
             var closing = text.IndexOf(']');
             if (closing < 0)
@@ -18,17 +19,19 @@ internal sealed partial class StoryParser
                 throw Error(line, "展示样式标签缺少右方括号 ']'。");
             }
             var tag = text[2..closing].Split('=', 2, StringSplitOptions.TrimEntries);
-            if (tag.Length != 2 || tag[0] != "style" || tag[1].Length == 0 ||
+            if (tag.Length != 2 || tag[1].Length == 0 ||
                 tag[1].Any(character => !char.IsLetterOrDigit(character) && character is not ('_' or '.' or '-')))
             {
-                throw Error(line, "展示标签必须使用 '[#style=样式ID]' 格式。");
+                throw Error(line, "展示标签必须使用 '[#style=样式ID]' 或 '[#voice=语音ID]' 格式。");
             }
-            style = tag[1];
+            if (tag[0] == "style" && style is null) style = tag[1];
+            else if (tag[0] == "voice" && voiceId is null) voiceId = tag[1];
+            else throw Error(line, $"重复或未知的展示标签 '{tag[0]}'。");
             text = text[(closing + 1)..].Trim();
         }
         if (text.Contains("[#", StringComparison.Ordinal))
         {
-            throw Error(line, "同一条语句只能在正文开头配置一个 style 标签。");
+            throw Error(line, "展示标签只能配置在正文开头。");
         }
 
         if (!IsChoiceStart(line.Indent))
@@ -37,7 +40,7 @@ internal sealed partial class StoryParser
             {
                 throw Error(line, "style 只能配置在 choice 的提示对白上。");
             }
-            return new DialogueStep(speaker, text);
+            return new DialogueStep(speaker, text, voiceId);
         }
 
         if (style is not (null or "regular" or "bold"))
@@ -53,7 +56,7 @@ internal sealed partial class StoryParser
                 : ParseChoiceBranch(line.Indent));
         }
 
-        return new ChoiceStep(new ChoicePrompt(speaker, text), blocks.ToArray(),
+        return new ChoiceStep(new ChoicePrompt(speaker, text, voiceId), blocks.ToArray(),
             style == "bold" ? ChoiceStyle.Bold : ChoiceStyle.Regular);
     }
 
