@@ -1,3 +1,5 @@
+using Game.Core.Model;
+
 namespace Game.Core.Persistence;
 
 public sealed record JournalRecord(
@@ -5,4 +7,5 @@ public sealed record JournalRecord(
 
 public sealed record JournalEntryRecord(
     ClockRecord Timestamp,
-    string Text);
+    string Text,
+    JournalLink? Link = null);

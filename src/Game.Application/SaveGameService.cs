@@ -16,6 +16,7 @@ public sealed class SaveGameService
 	}
 
 	private GameState State => _session.State;
+	internal bool IsRestoring { get; private set; }
 	private IContentRepository ContentRepository => _session.ContentRepository;
 
 	public SaveGame CreateSave()
@@ -96,8 +97,17 @@ public sealed class SaveGameService
 		state.SetSpecialBattle(specialBattle);
 		state.SetMiniGame(miniGame);
 		state.SetPlayTimeSeconds(saveGame.PlayTimeSeconds);
-		_session.ReplaceState(state);
-		_session.PlayTimeService.ResetInterval();
-		_session.ProfileService.RecordRoundReached(adventure.Round);
+		IsRestoring = true;
+		try
+		{
+			_session.PlayTimeService.Stop();
+			_session.ReplaceState(state);
+			_session.PlayTimeService.ResetInterval();
+			_session.ProfileService.RecordRoundReached(adventure.Round);
+		}
+		finally
+		{
+			IsRestoring = false;
+		}
 	}
 }

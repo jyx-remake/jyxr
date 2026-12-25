@@ -76,6 +76,12 @@ public sealed class ClockState
     }
 
     public ClockRecord ToRecord() => new(Year, Month, Day, TimeSlot);
+
+    public long SlotsUntil(ClockRecord deadline)
+    {
+        var end = Restore(deadline);
+        return ((long)end.TotalDays - TotalDays) * TimeSlotsPerDay + (int)end.TimeSlot - (int)TimeSlot;
+    }
 }
 
 public enum TimeSlot

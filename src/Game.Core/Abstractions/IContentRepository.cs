@@ -33,8 +33,10 @@ public interface IContentRepository
     bool TryGetInternalSkill(string id, [NotNullWhen(true)] out InternalSkillDefinition? definition);
     IReadOnlyCollection<InternalSkillDefinition> GetInternalSkills();
     MapDefinition GetMap(string id);
+    IReadOnlyCollection<MapDefinition> GetMaps();
     bool TryGetMap(string id, [NotNullWhen(true)] out MapDefinition? definition);
     IReadOnlyList<WorldTriggerDefinition> GetWorldTriggers();
+    IReadOnlyDictionary<string, QuestDefinition> GetQuests();
     ResourceDefinition GetResource(string id);
     bool TryGetResource(string id, [NotNullWhen(true)] out ResourceDefinition? definition);
     SectDefinition GetSect(string id);

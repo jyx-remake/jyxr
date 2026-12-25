@@ -25,7 +25,5 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/default_color = Color(0.08, 0.08, 0.08, 1)
 theme_override_font_sizes/normal_font_size = 28
-bbcode_enabled = true
-scroll_following = true
 autowrap_mode = 3
 text = "暂无人物传记。"

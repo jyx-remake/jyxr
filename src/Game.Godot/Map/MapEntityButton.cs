@@ -14,7 +14,6 @@ public partial class MapEntityButton : Button
 
 	private TextureRect _avatar = null!;
 	private AutoFitRichTextLabel _nameLabel = null!;
-	private TextureRect _notice = null!;
 	private (string MapId, MapLocationDefinition Location, MapEventDefinition? Event)? _location;
 
 	public event Action<
@@ -25,7 +24,6 @@ public partial class MapEntityButton : Button
 	{
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_nameLabel = GetNode<AutoFitRichTextLabel>("%NameLabel");
-		_notice = GetNode<TextureRect>("%Notice");
 		Pressed += OnPressed;
 		Refresh();
 	}
@@ -54,12 +52,19 @@ public partial class MapEntityButton : Button
 			return;
 		}
 
-		_nameLabel.SetContent(MapEntityPresentation.ResolveLocationName(location.Location));
-		_notice.Visible = location.Event?.RepeatMode == RepeatMode.Once;
+		RefreshQuestMarker();
 		_avatar.Texture = MapEntityPresentation.ResolveAvatar(
 			DefaultTexture,
 			location.Location,
 			location.Event).Texture;
+	}
+
+	internal void RefreshQuestMarker()
+	{
+		if (_location is not { } location || !IsInsideTree()) return;
+		var marker = MapEntityPresentation.Marker(location);
+		var prefix = marker.Prefix == "" ? "" : $"[color=#{marker.Color}]{marker.Prefix}[/color]";
+		_nameLabel.SetContent(prefix + MapEntityPresentation.ResolveLocationName(location.Location));
 	}
 
 	private void OnPressed()

@@ -13,7 +13,6 @@ public partial class LargeMapMarker : Control
 	private Control _visual = null!;
 	private OverflowTextureRect _overflowAvatar = null!;
 	private Label _nameLabel = null!;
-	private TextureRect _notice = null!;
 
 	public (string MapId, MapLocationDefinition Location, MapEventDefinition? Event)? Location { get; private set; }
 
@@ -25,7 +24,7 @@ public partial class LargeMapMarker : Control
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_overflowAvatar = GetNode<OverflowTextureRect>("%OverflowAvatar");
 		_nameLabel = GetNode<Label>("%NameLabel");
-		_notice = GetNode<TextureRect>("%Notice");
+		_nameLabel.LabelSettings = (LabelSettings)_nameLabel.LabelSettings.Duplicate();
 		Refresh();
 	}
 
@@ -49,8 +48,7 @@ public partial class LargeMapMarker : Control
 			return;
 		}
 
-		_nameLabel.Text = MapEntityPresentation.ResolveLocationName(location.Location);
-		_notice.Visible = location.Event?.RepeatMode == RepeatMode.Once;
+		RefreshQuestMarker();
 		var avatar = MapEntityPresentation.ResolveAvatar(
 			DefaultTexture,
 			location.Location,
@@ -59,5 +57,13 @@ public partial class LargeMapMarker : Control
 		_avatar.Visible = !avatar.UseOverflow;
 		_overflowAvatar.Texture = avatar.UseOverflow ? avatar.Texture : null;
 		_overflowAvatar.Visible = avatar.UseOverflow;
+	}
+
+	internal void RefreshQuestMarker()
+	{
+		if (Location is not { } location || !IsInsideTree()) return;
+		var marker = MapEntityPresentation.Marker(location);
+		_nameLabel.Text = marker.Prefix + MapEntityPresentation.ResolveLocationName(location.Location);
+		_nameLabel.LabelSettings.FontColor = new Color(marker.Color);
 	}
 }

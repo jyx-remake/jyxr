@@ -19,6 +19,26 @@ public sealed class ModSystemTests
     private static string PrimaryModDataPath => Path.Combine(PrimaryModDirectoryPath, "data");
 
     [Fact]
+    public void QuestAddonUsesNestedDirectoryAndPatchWithFinalReferenceValidation()
+    {
+        var addon = CreateSparseAddonDirectory();
+        Assert.Empty(LoadWithAddon(addon).Repository.GetQuests());
+        var dir = Directory.CreateDirectory(Path.Combine(addon, "data", "quests", "north"));
+        File.WriteAllText(Path.Combine(dir.FullName, "lamp.json"), """
+            { "id":"addon.lamp", "title":"灯", "stages":[{"id":"on","text":"灯亮了"}] }
+            """);
+        WriteStory(addon, "lamp.story", "# light\nquest_set('addon.lamp','on')");
+        WritePatch(addon, """
+            {"format":2, "operations":[
+              {"op":"merge","target":{"kind":"quest","id":"addon.lamp"},"value":{"title":"新灯"}}
+            ]}
+            """);
+        Assert.Equal("新灯", LoadWithAddon(addon).Repository.GetQuests()["addon.lamp"].Title);
+        WriteStory(addon, "lamp.story", "# light\nquest_set('addon.lamp','missing')");
+        Assert.Contains("addon.lamp/missing", Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon)).Message);
+    }
+
+    [Fact]
     public void ModRegistry_DiscoversBaseModFromProjectDataRoot()
     {
         var root = CreateTempProjectDataRoot();

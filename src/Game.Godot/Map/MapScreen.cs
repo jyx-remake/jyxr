@@ -25,6 +25,7 @@ public partial class MapScreen : Control
 	private Control _bottomBox = null!;
 	private RichTextLabel _mapDescriptionLabel = null!;
 	private IDisposable? _clockChangedSubscription;
+	private IDisposable? _questSubscription;
 	private bool _isStoryPresentationActive;
 
 	public override void _Ready()
@@ -42,6 +43,13 @@ public partial class MapScreen : Control
 		_bottomBox = GetNode<Control>("%BottomBox");
 		_mapDescriptionLabel = GetNode<RichTextLabel>("%MapDescriptionLabel");
 		_clockChangedSubscription = Game.Session.Events.Subscribe<ClockChangedEvent>(OnClockChanged);
+		_questSubscription = Game.Session.Events.Subscribe<QuestBookChangedEvent>(_ =>
+		{
+			// Reuse the chosen events. Resolving locations again would reroll chance().
+			foreach (var button in _mapEntityList.GetChildren().OfType<MapEntityButton>())
+				button.RefreshQuestMarker();
+			_largeMapView.RefreshQuestMarkers();
+		});
 		_smallMapLocationScroll.ScrollStarted += _locationTooltipLayer.Dismiss;
 
 		if (_pendingInitialResult is not null)
@@ -56,6 +64,8 @@ public partial class MapScreen : Control
 	{
 		_locationTooltipLayer.Dismiss();
 		_clockChangedSubscription?.Dispose();
+		_questSubscription?.Dispose();
+		_questSubscription = null;
 		_clockChangedSubscription = null;
 	}
 

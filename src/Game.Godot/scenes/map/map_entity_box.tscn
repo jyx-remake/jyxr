@@ -6,7 +6,6 @@
 [ext_resource type="Shader" uid="uid://da6twnar51dns" path="res://assets/shader/mask.gdshader" id="4_shader"]
 [ext_resource type="Texture2D" uid="uid://cs1psp77hdbsp" path="res://assets/art/ui/town/noevent.png" id="5_default"]
 [ext_resource type="Script" uid="uid://dx2mqh33a1sug" path="res://UI/Base/AutoFitRichTextLabel.cs" id="6_auto_fit"]
-[ext_resource type="Texture2D" uid="uid://bdpoct3im0wgd" path="res://assets/art/misc/tanhao.png" id="7_notice"]
 [ext_resource type="PackedScene" path="res://scenes/map/map_entity_tooltip.tscn" id="8_tooltip"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_focus"]
@@ -15,44 +14,6 @@
 shader = ExtResource("4_shader")
 shader_parameter/mask_tex = ExtResource("3_mask")
 shader_parameter/mask_use_red_channel = false
-
-[sub_resource type="Animation" id="Animation_notice_reset"]
-length = 0.001
-tracks/0/type = "value"
-tracks/0/imported = false
-tracks/0/enabled = true
-tracks/0/path = NodePath("Notice:position")
-tracks/0/interp = 1
-tracks/0/loop_wrap = true
-tracks/0/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [Vector2(162.8, 20.8)]
-}
-
-[sub_resource type="Animation" id="Animation_notice_bounce"]
-resource_name = "default"
-length = 0.6
-loop_mode = 1
-tracks/0/type = "value"
-tracks/0/imported = false
-tracks/0/enabled = true
-tracks/0/path = NodePath("Notice:position")
-tracks/0/interp = 1
-tracks/0/loop_wrap = true
-tracks/0/keys = {
-"times": PackedFloat32Array(0, 0.6),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [Vector2(162.8, 20.8), Vector2(179.3, 8)]
-}
-
-[sub_resource type="AnimationLibrary" id="AnimationLibrary_notice"]
-_data = {
-&"RESET": SubResource("Animation_notice_reset"),
-&"default": SubResource("Animation_notice_bounce")
-}
 
 [node name="MapEntityBox" type="Button" unique_id=1579733610]
 custom_minimum_size = Vector2(256, 256)
@@ -117,19 +78,3 @@ vertical_alignment = 1
 script = ExtResource("6_auto_fit")
 MaximumFontSize = 65
 MinimumFontSize = 20
-
-[node name="Notice" type="TextureRect" parent="." unique_id=376641715]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_left = 162.8
-offset_top = 20.8
-offset_right = 326.8
-offset_bottom = 276.8
-scale = Vector2(0.401498, 0.401498)
-mouse_filter = 2
-texture = ExtResource("7_notice")
-
-[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1770998024]
-libraries/ = SubResource("AnimationLibrary_notice")
-autoplay = &"default"

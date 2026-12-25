@@ -7,7 +7,13 @@ public sealed record StoryStateRecord(
     IReadOnlyDictionary<string, StoryVariableRecord> Variables,
     IReadOnlyList<string> CompletedStoryIds,
     string? LastStoryId,
-    IReadOnlyList<StoryTimeKeyRecord>? TimeKeys = null);
+    IReadOnlyList<StoryTimeKeyRecord>? TimeKeys = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    QuestBookRecord? Quests = null);
+
+public sealed record QuestBookRecord(
+    IReadOnlyDictionary<string, string> Stages,
+    IReadOnlyList<string> Tracked);
 
 public sealed record StoryTimeKeyRecord(
     string Key,

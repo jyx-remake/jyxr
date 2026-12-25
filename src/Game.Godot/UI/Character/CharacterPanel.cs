@@ -95,6 +95,9 @@ public partial class CharacterPanel : JyPanel
 		_skillTab.SkillDetailRequested += OnSkillDetailRequested;
 		_battleAiOptionButton.ItemSelected += OnBattleAiSelected;
 		_subscriptions.Add(Game.Session.Events.Subscribe<CharacterChangedEvent>(OnCharacterChanged));
+		_subscriptions.Add(Game.Session.Events.Subscribe<JournalChangedEvent>(_ => RefreshBiography()));
+		_subscriptions.Add(Game.Session.Events.Subscribe<SaveLoadedEvent>(_ => RefreshBiography()));
+		_subscriptions.Add(Game.Session.Events.Subscribe<ExecutionAbortedEvent>(_ => RefreshBiography()));
 
 		OptionButtonBinder.PopulateEnum(_battleAiOptionButton, BattleAiOptions);
 
@@ -136,6 +139,14 @@ public partial class CharacterPanel : JyPanel
 		}
 
 		_subscriptions.Clear();
+	}
+
+	private void RefreshBiography()
+	{
+		if (Game.State.Party.TryGetCharacter(CharacterId, out var character))
+			_biographyTab.Setup(character);
+		else if (_character is not null)
+			_biographyTab.Setup(_character);
 	}
 
 	private void Render()

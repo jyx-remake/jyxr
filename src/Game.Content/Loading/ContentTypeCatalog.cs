@@ -13,7 +13,8 @@ internal sealed record ContentTypeSpec(
     string PackagePropertyName,
     ContentTypeSourceKind SourceKind,
     string SourcePath,
-    string SearchPattern = "*.json")
+    string SearchPattern = "*.json",
+    bool Optional = false)
 {
     public static ContentTypeSpec FromFile(string kind, string packagePropertyName, string fileName) =>
         new(kind, packagePropertyName, ContentTypeSourceKind.File, fileName);
@@ -43,6 +44,7 @@ internal static class ContentTypeCatalog
             ContentTypeSpec.FromFile("internalSkill", "internalSkills", "internal-skills.json"),
             ContentTypeSpec.FromFile("legendSkill", "legendSkills", "legend-skills.json"),
             ContentTypeSpec.FromDirectory("map", "maps", "maps"),
+            new("quest", "quests", ContentTypeSourceKind.Directory, "quests", Optional: true),
             ContentTypeSpec.FromFile("worldTrigger", "worldTriggers", "world-triggers.json"),
             ContentTypeSpec.FromFile("resource", "resources", "resources.json"),
             ContentTypeSpec.FromFile("sect", "sects", "sects.json"),

@@ -154,6 +154,9 @@ internal sealed class StoryQueryFunctions
     [ExpressionFunction("has_time_key")]
     public bool HasTimeKey(string key) => _session.State.Story.HasTimeKey(key);
 
+    [ExpressionFunction("quest_is")]
+    public bool QuestIs(string questId, string stageId) => _session.Quests.IsStage(questId, stageId);
+
     [ExpressionFunction("has_var")]
     public bool HasVariable(string name) => _session.State.Story.TryGetVariable(name, out _);
 

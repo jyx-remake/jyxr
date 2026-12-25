@@ -204,8 +204,34 @@ offset_left = -317.55542
 offset_top = -320.26956
 offset_right = 18.44458
 offset_bottom = 15.730438
-tooltip_text = "江湖日志"
+tooltip_text = "江湖簿"
 texture_normal = ExtResource("11_log")
+
+[node name="QuestTracker" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -395.0
+offset_right = -25.0
+offset_top = 105.0
+grow_horizontal = 0
+theme_override_constants/separation = 5
+
+[node name="FoldQuests" type="Button" parent="QuestTracker"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+theme_override_font_sizes/font_size = 25
+
+[node name="TrackerScroll" type="ScrollContainer" parent="QuestTracker"]
+unique_name_in_owner = true
+horizontal_scroll_mode = 0
+
+[node name="TrackedQuests" type="VBoxContainer" parent="QuestTracker/TrackerScroll"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="TeamButton" parent="BottomRight/MenueButtonGroup" unique_id=713409378 instance=ExtResource("9_button")]
 unique_name_in_owner = true

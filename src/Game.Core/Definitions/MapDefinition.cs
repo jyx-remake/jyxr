@@ -50,6 +50,15 @@ public sealed record MapEventDefinition
     [JsonConverter(typeof(Game.Core.Serialization.ParsedCallJsonConverter))]
     public required ParsedCall Action { get; init; }
 
+    [JsonIgnore]
+    public string? StaticStoryId => Action.Root.Name == "story" ? LiteralTarget : null;
+
+    [JsonIgnore]
+    public string? StaticMapId => Action.Root.Name is "map" or "set_map" or "tutorial" ? LiteralTarget : null;
+
+    private string? LiteralTarget => Action.Root.Arguments.FirstOrDefault() is
+        LiteralExpressionSyntax { Value.Kind: ExpressionValueKind.String } arg ? arg.Value.Text : null;
+
     [JsonConverter(typeof(Game.Core.Serialization.ParsedExpressionJsonConverter))]
     public ParsedExpression? When { get; init; }
 

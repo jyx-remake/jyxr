@@ -1,5 +1,4 @@
 using Game.Core.Model;
-using Game.Core.Persistence;
 using Game.Core.Story;
 
 namespace Game.Application;
@@ -18,8 +17,8 @@ public sealed class StoryTimeKeyExpirationService
     {
         var clock = _session.State.Clock;
         var expired = _session.State.Story.TimeKeys.Values
-            .Where(timeKey => IsAfter(clock, timeKey.DeadlineAt))
-            .OrderBy(static timeKey => GetTotalTimeSlots(timeKey.DeadlineAt))
+            .Where(timeKey => clock.SlotsUntil(timeKey.DeadlineAt) < 0)
+            .OrderBy(timeKey => clock.SlotsUntil(timeKey.DeadlineAt))
             .ThenBy(static timeKey => timeKey.Key, StringComparer.Ordinal)
             .ToArray();
         if (expired.Length == 0)
@@ -62,22 +61,6 @@ public sealed class StoryTimeKeyExpirationService
             _session.MapService.ReturnToMap(expired.State, $"timed story '{current.TargetStoryId}' completed");
     }
 
-    private static bool IsAfter(ClockState current, ClockRecord deadline) =>
-        GetTotalTimeSlots(current) > GetTotalTimeSlots(deadline);
-
-    private static int GetTotalTimeSlots(ClockState clock) =>
-        checked(clock.TotalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot);
-
-    private static int GetTotalTimeSlots(ClockRecord clock)
-    {
-        ArgumentNullException.ThrowIfNull(clock);
-        var totalDays = checked(
-            (clock.Year - 1) * ClockState.DaysPerYear +
-            (clock.Month - 1) * ClockState.DaysPerMonth +
-            clock.Day -
-            1);
-        return checked(totalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot);
-    }
 }
 
 public sealed record ExpiredStoryTimeKey(GameState State, StoryTimeKeyState TimeKey);

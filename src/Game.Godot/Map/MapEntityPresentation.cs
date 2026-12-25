@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Core.Definitions;
 using Game.Godot.Resources;
 using Godot;
@@ -52,6 +53,21 @@ internal static class MapEntityPresentation
 			resource.Tags.Contains(OverflowResourceTag, StringComparer.Ordinal);
 	}
 
+	internal static (string Prefix, string Color, string Tooltip) Marker(
+		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+	{
+		var marker = Game.Session.Quests.Markers.Resolve(location.MapId, location.Location, location.Event);
+		if (marker is null) return ("", "ffffff", "");
+		var (prefix, color, status) = marker.Kind switch
+		{
+			MapMarkerKind.Tracked => ("◆ ", "ffde78", "追踪中"),
+			MapMarkerKind.Available => ("＋ ", "a6e9c7", "可接取"),
+			_ => ("◇ ", "eee2c9", "进行中"),
+		};
+		var detail = $"{status} · {marker.Title}\n{marker.Objective}\n去处　{marker.Destination}".Replace("[", "[lb]");
+		return (prefix, color, $"[color=#{color}]{prefix}{detail}[/color]");
+	}
+
 	public static string BuildTooltipText(
 		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
 	{
@@ -59,6 +75,8 @@ internal static class MapEntityPresentation
 			? location.Event.Description
 			: location.Location.Description ?? string.Empty;
 		var consumedTimeSlots = Game.MapService.PreviewInteractionConsumedTimeSlots(location);
+		var marker = Marker(location);
+		if (marker.Tooltip != "") description = $"{marker.Tooltip}\n{description}".TrimEnd();
 		if (consumedTimeSlots <= 0)
 		{
 			return description;
