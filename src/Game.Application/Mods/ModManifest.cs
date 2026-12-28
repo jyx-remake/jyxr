@@ -36,7 +36,9 @@ public sealed record ModManifest(
     IReadOnlyList<string>? Packs = null,
     IReadOnlyList<string>? Assemblies = null,
     string? MinClientVersion = null,
-    IReadOnlyList<string>? Dependencies = null)
+    IReadOnlyList<string>? Dependencies = null,
+    IReadOnlyList<string>? CompatibleGameIds = null,
+    IReadOnlyList<string>? IncludedAddons = null)
 {
     public const string FileName = "mod.json";
     public const string DataDirectoryName = "data";
@@ -76,6 +78,14 @@ public sealed record ModManifest(
         if (Type == ModType.Game && SaveImpact != SaveImpact.Structural)
         {
             throw new InvalidOperationException($"Game mod '{Id}' must declare structural save impact.");
+        }
+
+        var provided = new HashSet<string>(StringComparer.Ordinal) { Id };
+        foreach (var id in (CompatibleGameIds ?? []).Concat(IncludedAddons ?? []))
+        {
+            EnsureStableId(id, nameof(CompatibleGameIds) + "/" + nameof(IncludedAddons));
+            if (Type != ModType.Game || !provided.Add(id))
+                throw new InvalidOperationException($"Only game mods can declare distinct compatible games and included addons: '{Id}', '{id}'.");
         }
 
         _ = ResolvedPacks;

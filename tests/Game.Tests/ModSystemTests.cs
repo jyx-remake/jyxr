@@ -219,6 +219,47 @@ public sealed class ModSystemTests
         Assert.Equal(["base", "dependency", "addon"], loadout.ModsInLoadOrder.Select(static mod => mod.ModId));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CompatibleGameSatisfiesDependenciesWithoutLoadingAnotherGame(bool installed)
+    {
+        var root = CreateTempProjectDataRoot();
+        var directory = Path.Combine(root.ModsDirectoryPath, "edition");
+        Directory.CreateDirectory(Path.Combine(directory, "data"));
+        File.WriteAllText(Path.Combine(directory, "mod.json"), """
+            {"id":"edition","name":"Edition","version":"1","type":"game","dependencies":[],
+             "saveImpact":"structural","compatibleGameIds":["base"],"includedAddons":["guide"]}
+            """);
+        var primary = Assert.Single(new ModRegistry(root).DiscoverMods());
+        var addon = CreateContext(root, "addon", ModType.Addon, ["base"]);
+        var guide = CreateContext(root, "guide", ModType.Addon, ["base"]);
+        var dependent = CreateContext(root, "dependent", ModType.Addon, ["guide"]);
+        var mods = new List<ModContext> { primary, addon, guide, dependent };
+        if (installed) mods.Add(CreateContext(root, "base", ModType.Game));
+        var resolver = new ModLoadoutResolver(mods);
+        var loadout = resolver.Resolve("edition", ["addon"]);
+        Assert.Equal(["edition", "addon"], loadout.ModsInLoadOrder.Select(mod => mod.ModId));
+        Assert.Throws<InvalidOperationException>(() => resolver.Resolve("edition", ["guide"]));
+        Assert.Throws<InvalidOperationException>(() => resolver.Resolve("edition", ["dependent"]));
+        if (installed)
+            Assert.Equal(guide, Assert.Single(resolver.Resolve("base", ["guide"]).AddonMods));
+    }
+
+    [Fact]
+    public void CompatibleIdsCannotMaskAddonsOrOverlapIncludedIds()
+    {
+        var root = CreateTempProjectDataRoot();
+        var game = CreateContext(root, "game", ModType.Game);
+        var primary = game with { Manifest = game.Manifest with { CompatibleGameIds = ["base"] } };
+        var addon = CreateContext(root, "addon", ModType.Addon, ["base"]);
+        var collision = CreateContext(root, "base", ModType.Addon);
+        Assert.Throws<InvalidOperationException>(() =>
+            new ModLoadoutResolver([primary, addon, collision]).Resolve("game", ["addon"]));
+        Assert.Throws<InvalidOperationException>(() => (primary.Manifest with { IncludedAddons = ["base"] }).Validate());
+        Assert.Throws<InvalidOperationException>(() => (addon.Manifest with { CompatibleGameIds = ["other"] }).Validate());
+    }
+
     [Fact]
     public void ModLoadoutResolver_RejectsAddonForDifferentGame()
     {

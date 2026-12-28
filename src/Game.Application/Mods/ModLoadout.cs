@@ -271,6 +271,9 @@ public sealed class ModLoadoutResolver
         }
 
         var mod = GetRequired(modId);
+        if (primary.Manifest.IncludedAddons?.Contains(modId) == true)
+            throw new InvalidOperationException($"「{primary.Manifest.Name}」已包含「{mod.Manifest.Name}」，请取消勾选该扩展。");
+
         if (mod.Manifest.Type != ModType.Addon)
         {
             throw new InvalidOperationException(
@@ -284,6 +287,13 @@ public sealed class ModLoadoutResolver
 
         foreach (var dependencyId in mod.Manifest.ResolvedDependencies)
         {
+            if (primary.Manifest.CompatibleGameIds?.Contains(dependencyId) == true)
+            {
+                if (_mods.TryGetValue(dependencyId, out var installed) && installed.Manifest.Type != ModType.Game)
+                    throw new InvalidOperationException($"Compatible game ID '{dependencyId}' belongs to an addon.");
+                continue;
+            }
+
             var dependency = GetRequired(dependencyId);
             if (dependency.Manifest.Type == ModType.Game)
             {

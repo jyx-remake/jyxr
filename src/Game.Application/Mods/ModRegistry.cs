@@ -16,6 +16,8 @@ public sealed class ModRegistry
         "packs",
         "assemblies",
         "minClientVersion",
+        "compatibleGameIds",
+        "includedAddons",
         "type",
         "dependencies",
         "saveImpact",
