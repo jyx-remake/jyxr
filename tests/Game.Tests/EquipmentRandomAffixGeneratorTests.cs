@@ -12,7 +12,7 @@ namespace Game.Tests;
 
 public sealed class EquipmentRandomAffixGeneratorTests
 {
-    [Theory]
+    [BaseModTheory]
     [InlineData("level-4-5", 4, 1, 2, 4)]
     [InlineData("level-4-5", 5, 5, 11, 22)]
     [InlineData("level-6-7", 6, 1, 3, 7)]
@@ -20,14 +20,8 @@ public sealed class EquipmentRandomAffixGeneratorTests
     public void BaseContent_WeaponBonusesScaleWithLevelAndRound(
         string tableId, int level, int round, int min, int max)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "engine-free-rpg.slnx")))
-        {
-            directory = directory.Parent;
-        }
-        Assert.NotNull(directory);
         var tables = JsonSerializer.Deserialize<EquipmentRandomAffixTableDefinition[]>(
-            File.ReadAllText(Path.Combine(directory.FullName, "mods", "jyxr-base", "data", "random-affix-tables.json")),
+            File.ReadAllText(Path.Combine(BaseModFixture.DirectoryPath, "data", "random-affix-tables.json")),
             GameJson.Default)!;
         var table = Assert.Single(tables, value => value.Id == tableId);
         var options = table.Options.Where(option => option.Kind == EquipmentRandomAffixKind.WeaponBonus).ToArray();
