@@ -62,6 +62,7 @@ corner_radius_bottom_right = 24
 corner_radius_bottom_left = 24
 
 [node name="ModItemCard" type="PanelContainer" unique_id=624374474]
+mouse_filter = 1
 custom_minimum_size = Vector2(1040, 168)
 offset_right = 1040.0
 offset_bottom = 168.0
@@ -80,6 +81,7 @@ layout_mode = 2
 theme_override_constants/separation = 14
 
 [node name="PosterFrame" type="PanelContainer" parent="Content/Rows" unique_id=222485699]
+mouse_filter = 1
 unique_name_in_owner = true
 custom_minimum_size = Vector2(184, 124)
 layout_mode = 2

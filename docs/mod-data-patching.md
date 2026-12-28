@@ -2,7 +2,11 @@
 
 ## 当前扩展方式
 
-项目通过 JSON 定义、`.story` 剧情源码、结构化数据补丁和 PCK 资源包扩展游戏。启动器选择一个 `type: "game"` 主 MOD，并启用多个 `type: "addon"` 扩展。主 MOD 不限定为 `jyxr-base`；addon 可通过 `dependencies` 声明所需主 MOD 或其他 addon 的 ID。依赖先于使用者加载，用户排序必须满足依赖关系；缺失依赖、循环依赖或依赖另一个主 MOD 会阻止组合解析。
+项目通过 JSON 定义、`.story` 剧情源码、结构化数据补丁和 PCK 资源包扩展游戏。启动器选择一个 `type: "game"` 主 MOD，并启用多个 `type: "addon"` 扩展。主 MOD 不限定为 `jyxr-base`；addon 可通过 `dependencies` 声明所需主 MOD 或其他 addon 的 ID。依赖先于使用者加载，用户排序必须满足依赖关系；缺失依赖、循环依赖或依赖未声明兼容的另一个主 MOD 会阻止组合解析。
+
+主 MOD 可以在 `mod.json` 声明 `"compatibleGameIds": ["base"]`，让依赖 `base` 的扩展使用当前主包。原主包无需安装，也不会加载其内容或使用它的存档目录。主包作者需要自行确认内容兼容。
+
+`"includedAddons": ["guide"]` 表示主包已内置该扩展，直接勾选或经其他扩展依赖再次启用它都会报错。两个列表中的 ID 必须互不重复，且不能包含主包自身。
 
 | 需求 | 当前做法 |
 | --- | --- |
