@@ -1,10 +1,12 @@
 using Game.Application;
 using Game.Core.Definitions;
 using Game.Core.Model;
+using Game.Core.Model.Character;
 using Game.Core.Model.Skills;
 using Game.Core.Story;
 using Godot;
 using Game.Godot.Persistence;
+using Game.Godot.Resources;
 using Game.Godot.UI.Battle;
 using Game.Godot.UI.Story;
 
@@ -53,6 +55,9 @@ public partial class UIRoot : Control
 
 	[Export]
 	public PackedScene RefinementEquipmentSelectionPanelScene { get; set; } = null!;
+
+	[Export]
+	public PackedScene ItemTargetSelectionPanelScene { get; set; } = null!;
 
 	[Export]
 	public PackedScene LightnessTrainingScreenScene { get; set; } = null!;
@@ -139,6 +144,8 @@ public partial class UIRoot : Control
 	}
 
 	public void ConsumeRightClick() => _backInput.ConsumeRightClick();
+
+	internal bool TryHandlePanelBack() => _backInput.TryHandleBack();
 
 	private Control? GetBackTarget() =>
 		_prompts.BackTarget ?? _modals.BackTarget ??
@@ -291,6 +298,7 @@ public partial class UIRoot : Control
 		ArgumentNullException.ThrowIfNull(forbiddenCharacterIds);
 
 		var battle = Game.ContentRepository.GetBattle(battleId);
+		_ = AssetResolver.PrefetchBackgroundAsync(battle.Background);
 		if (CountPlayerDeploySlots(battle) == 0)
 		{
 			return Array.Empty<string>();
@@ -325,6 +333,32 @@ public partial class UIRoot : Control
 		_modals.Add(panel);
 		panel.Configure(entries);
 		return await panel.AwaitSelectionAsync(cancellationToken);
+	}
+
+	public async Task<InventoryEntry?> ShowInventoryEntrySelectionPanelAsync(
+		InventoryEntrySelectionRequest request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+
+		var panel = PanelHost.Create<RefinementEquipmentSelectionPanel>(RefinementEquipmentSelectionPanelScene, "inventory entry selection panel");
+
+		_modals.Add(panel);
+		panel.Configure(request);
+		return await panel.AwaitSelectionAsync(cancellationToken);
+	}
+
+	public async Task<CharacterInstance?> ShowPartyMemberSelectionPanelAsync(
+		PartyMemberSelectionRequest request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+
+		var panel = PanelHost.Create<ItemTargetSelectionPanel>(ItemTargetSelectionPanelScene, "party member selection panel");
+
+		_modals.Add(panel);
+		panel.ConfigurePartySelection(request);
+		return await panel.AwaitPartyMemberSelectionAsync(cancellationToken);
 	}
 
 	public async Task<int> ShowLightnessTrainingScreenAsync(CancellationToken cancellationToken = default)
@@ -365,6 +399,30 @@ public partial class UIRoot : Control
 
 		_modals.Add(panel);
 		return await panel.AwaitNameAsync(characterId, defaultName, cancellationToken);
+	}
+
+	public async Task<string?> ShowTextInputPanelAsync(
+		TextInputRequest request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+
+		var panel = PanelHost.Create<InputNamePanel>(InputNamePanelScene, "text input panel");
+
+		_modals.Add(panel);
+		return await panel.AwaitTextAsync(request, cancellationToken);
+	}
+
+	public async Task<int?> ShowIntegerInputPanelAsync(
+		IntegerInputRequest request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+
+		var panel = PanelHost.Create<InputNamePanel>(InputNamePanelScene, "integer input panel");
+
+		_modals.Add(panel);
+		return await panel.AwaitIntegerAsync(request, cancellationToken);
 	}
 
 	public async Task<string> ShowSelectHeadPanelAsync(CancellationToken cancellationToken = default)

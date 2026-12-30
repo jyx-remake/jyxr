@@ -19,6 +19,7 @@
 [ext_resource type="PackedScene" uid="uid://bucx4fp6bcml8" path="res://scenes/ui/battle/battle_status_panel.tscn" id="29_status_panel"]
 [ext_resource type="PackedScene" uid="uid://cr8b5xtf5q13e" path="res://scenes/ui/battle/battle_log_drawer.tscn" id="30_log_drawer"]
 [ext_resource type="PackedScene" path="res://scenes/ui/battle/battle_action_drawer.tscn" id="31_action_drawer"]
+[ext_resource type="Texture2D" uid="uid://cgpim068qkd2s" path="res://assets/theme/art/battle_bofang.png" id="32_play"]
 
 [node name="BattleScreen" type="Control" unique_id=96008142]
 layout_mode = 3
@@ -57,24 +58,19 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0, 0, 0, 0.2)
 
-[node name="ContentRoot" type="Control" parent="." unique_id=1435293204]
+[node name="BoardArea" type="Control" parent="." unique_id=1435293204]
+unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -960.0
-offset_right = 960.0
-offset_bottom = 1080.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 
-[node name="BoardGrid" parent="ContentRoot" unique_id=843775524 instance=ExtResource("19_board_view")]
+[node name="BoardGrid" parent="BoardArea" unique_id=843775524 instance=ExtResource("19_board_view")]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 237.0
-offset_top = 242.0
-offset_right = 237.0
-offset_bottom = 242.0
 
 [node name="BattleUiRoot" type="Control" parent="." unique_id=1422596367]
 z_index = 30
@@ -153,9 +149,9 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -552.0
+offset_left = -730.0
 offset_top = 19.0
-offset_right = -406.0
+offset_right = -584.0
 offset_bottom = 163.0
 grow_horizontal = 0
 tooltip_text = "投降"
@@ -169,9 +165,9 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -375.0
+offset_left = -553.0
 offset_top = 20.0
-offset_right = -190.0
+offset_right = -368.0
 offset_bottom = 178.0
 grow_horizontal = 0
 tooltip_text = "自动战斗"
@@ -198,9 +194,9 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -172.0
+offset_left = -350.0
 offset_top = 20.0
-offset_right = -14.0
+offset_right = -192.0
 offset_bottom = 156.0
 grow_horizontal = 0
 tooltip_text = "战斗加速"
@@ -219,6 +215,23 @@ offset_bottom = 132.0
 mouse_filter = 2
 texture = ExtResource("23_speed_active")
 expand_mode = 1
+stretch_mode = 5
+
+[node name="ContinuousButton" type="TextureButton" parent="BattleUiRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -174.0
+offset_top = 20.0
+offset_right = -16.0
+offset_bottom = 156.0
+grow_horizontal = 0
+focus_mode = 0
+disabled = true
+texture_normal = ExtResource("32_play")
+ignore_texture_size = true
 stretch_mode = 5
 
 [node name="BattleLogDrawer" parent="BattleUiRoot" unique_id=1851036359 instance=ExtResource("30_log_drawer")]

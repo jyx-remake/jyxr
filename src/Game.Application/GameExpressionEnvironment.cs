@@ -83,6 +83,7 @@ public sealed class GameExpressionEnvironment
             .AddLibrary(new CoreExpressionFunctions())
             .AddLibrary(new InventoryQueryFunctions(session))
             .AddLibrary(new AdventureQueryFunctions(session))
+            .AddLibrary(new ModExtensionLibrary(session))
             .AddLibrary(new MapQueryFunctions(session))
             .AddLibrary(new StoryQueryFunctions(session))
             .AddLibrary(new PartyCharacterQueryFunctions(session))
@@ -103,6 +104,10 @@ internal sealed class InventoryQueryFunctions
     private readonly GameSession _session;
     public InventoryQueryFunctions(GameSession session) => _session = session;
 
+    [ExpressionFunction("purchased_count")]
+    public int PurchasedCount(string shopId, string productId) =>
+        _session.State.Shop.GetPurchasedQuantity(shopId, productId);
+
     [ExpressionFunction("item_count")]
     public int ItemCount(string id)
     {
@@ -117,6 +122,18 @@ internal sealed class InventoryQueryFunctions
             .Where(entry => string.Equals(entry.Definition.Id, item.Id, StringComparison.Ordinal))
             .Sum(entry => entry.Quantity);
     }
+
+    [ExpressionFunction("chest_item_count")]
+    public int ChestItemCount(string id)
+    {
+        if (!_session.ContentRepository.TryGetItem(id, out var item))
+        {
+            _session.DiagnosticLogger.Warning($"Function 'chest_item_count' treated unknown item '{id}' as zero.");
+            return 0;
+        }
+
+        return _session.ChestService.GetItemCount(item);
+    }
 }
 
 internal sealed class AdventureQueryFunctions
@@ -124,9 +141,37 @@ internal sealed class AdventureQueryFunctions
     private readonly GameSession _session;
     public AdventureQueryFunctions(GameSession session) => _session = session;
 
+    [ExpressionFunction("resource_limit")]
+    public int ResourceLimit() => _session.CharacterResourceLimitPolicy.GetMaxHpMp();
+
+    [ExpressionFunction("chest_used")]
+    public int ChestUsed() => _session.State.Chest.GetStoredItemCount();
+
+    [ExpressionFunction("chest_capacity")]
+    public int ChestCapacity() => _session.ChestService.GetCapacity();
+
+    [ExpressionFunction("external_skill_limit")]
+    public int ExternalSkillLimit() => _session.Config.MaxExternalSkillCount;
+
+    [ExpressionFunction("internal_skill_limit")]
+    public int InternalSkillLimit() => _session.Config.MaxInternalSkillCount;
+
+    [ExpressionFunction("trial_completed_count")]
+    public int TrialCompletedCount() => _session.State.SpecialBattle.TrialCompletedCharacterIds.Count;
+
+    [ExpressionFunction("zhenlong_level")]
+    public int ZhenlongLevel() => _session.Profile.ZhenlongqijuLevel;
+
+    [ExpressionFunction("save_slot_title")]
+    public string SaveSlotTitle() => _session.SaveGameService.SlotTitle;
+
     [ExpressionFunction("favorability", "haogan")]
     public int Favorability(string characterId = AdventureState.DefaultFavorabilityTargetId) =>
         _session.State.Adventure.GetFavorability(characterId);
+
+    [ExpressionFunction("has_achievement")]
+    public bool HasAchievement(string id) =>
+        _session.Profile.IsAchievementUnlocked(id);
 }
 
 internal sealed class MapQueryFunctions
@@ -146,6 +191,9 @@ internal sealed class StoryQueryFunctions
 
     [ExpressionFunction("story_completed", "should_finish")]
     public bool StoryCompleted(string id) => _session.State.Story.IsStoryCompleted(id);
+
+    [ExpressionFunction("story_completed_count")]
+    public int StoryCompletedCount(string id) => _session.State.Story.GetStoryCompletedCount(id);
 
     [ExpressionFunction("last_story_is", "follow_story")]
     public bool LastStoryIs(string id) =>
@@ -178,6 +226,23 @@ internal sealed class PartyCharacterQueryFunctions
     [ExpressionFunction("in_team", "active_party_contains")]
     public bool ActivePartyContains(string characterId) =>
         _session.PartyService.ContainsActiveMemberId(characterId);
+
+    [ExpressionFunction("character_name")]
+    public string CharacterName(string characterId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(characterId);
+        if (_session.State.Party.TryGetCharacter(characterId, out var character))
+        {
+            return character.Name;
+        }
+
+        if (_session.ContentRepository.TryGetCharacter(characterId, out var definition))
+        {
+            return definition.Name;
+        }
+
+        throw new InvalidOperationException($"Character '{characterId}' does not exist.");
+    }
 
     [ExpressionFunction("character_level")]
     public int CharacterLevel(string characterId) => GetActiveCharacter(characterId).Level;

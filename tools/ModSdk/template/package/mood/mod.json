@@ -1,0 +1,12 @@
+{
+  "id": "mood",
+  "name": "性格与战斗示例",
+  "version": "2.0.0",
+  "type": "addon",
+  "saveImpact": "gameplay",
+  "dependencies": ["jyxr-base"],
+  "apiVersion": 3,
+  "requiresCode": true,
+  "capabilities": ["battle.ai", "battle.rules", "battle.voice", "battle.director", "battle.layers", "state"],
+  "assemblies": ["bin/Mood.dll", "bin/Visual.dll"]
+}

@@ -30,7 +30,7 @@ public static class OrdinaryBattleLootGenerator
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dropChance, 1d);
 
         var drops = new List<RewardGrant>();
-        foreach (var enemyUnit in state.Units.Where(unit => unit.Team != playerTeam))
+        foreach (var enemyUnit in state.InitialUnits.Where(unit => unit.Team != playerTeam))
         {
             AddOrdinaryItemDrop(
                 drops,
@@ -46,6 +46,7 @@ public static class OrdinaryBattleLootGenerator
                 config,
                 skillMaxLevelPolicy,
                 difficulty,
+                random,
                 round,
                 enemyUnit.Character.Level);
         }
@@ -62,7 +63,7 @@ public static class OrdinaryBattleLootGenerator
         double dropChance,
         int enemyLevel)
     {
-        if (!Probability.RollChance(dropChance))
+        if (!Probability.RollChance(random, dropChance))
         {
             return;
         }
@@ -73,7 +74,7 @@ public static class OrdinaryBattleLootGenerator
             return;
         }
 
-        var item = PickRandom(candidates);
+        var item = PickRandom(candidates, random);
         if (item is EquipmentDefinition equipment)
         {
             drops.Add(new EquipmentRewardGrant(
@@ -91,11 +92,12 @@ public static class OrdinaryBattleLootGenerator
         GameConfig config,
         SkillMaxLevelPolicy skillMaxLevelPolicy,
         GameDifficulty difficulty,
+        IRandomService random,
         int round,
         int enemyLevel)
     {
         var externalDropChance = ResolveExternalSkillFragmentDropChance(config, difficulty, round);
-        if (Probability.RollChance(externalDropChance))
+        if (Probability.RollChance(random, externalDropChance))
         {
             var candidates = ResolveExternalSkillFragmentCandidates(
                 drops,
@@ -105,7 +107,7 @@ public static class OrdinaryBattleLootGenerator
                 enemyLevel);
             if (candidates.Count > 0)
             {
-                var skill = PickRandom(candidates);
+                var skill = PickRandom(candidates, random);
                 drops.Add(CreateExternalSkillFragmentDrop(skill));
             }
         }
@@ -115,7 +117,7 @@ public static class OrdinaryBattleLootGenerator
             return;
         }
 
-        if (Probability.RollChance(externalDropChance / config.CanzhangDropRateInternalRate))
+        if (Probability.RollChance(random, externalDropChance / config.CanzhangDropRateInternalRate))
         {
             var candidates = ResolveInternalSkillFragmentCandidates(
                 drops,
@@ -125,7 +127,7 @@ public static class OrdinaryBattleLootGenerator
                 enemyLevel);
             if (candidates.Count > 0)
             {
-                var skill = PickRandom(candidates);
+                var skill = PickRandom(candidates, random);
                 drops.Add(CreateInternalSkillFragmentDrop(skill));
             }
         }
@@ -138,7 +140,7 @@ public static class OrdinaryBattleLootGenerator
         difficulty switch
         {
             GameDifficulty.Hard => config.HardModeCanzhangDropRate,
-            GameDifficulty.Crazy => config.CrazyModeCanzhangDropRate +
+            GameDifficulty.Crazy => (round > config.CrazyModeCanzhangBaseRateLastRound ? 0d : config.CrazyModeCanzhangDropRate) +
                                     (round - 1) * config.CrazyModeCanzhangDropRatePerRound,
             _ => 0d,
         };
@@ -240,13 +242,13 @@ public static class OrdinaryBattleLootGenerator
             .Where(item => item.CanDrop && enemyLevel >= (item.Level - 1) * 5)
             .ToArray();
 
-    private static T PickRandom<T>(IReadOnlyList<T> values)
+    private static T PickRandom<T>(IReadOnlyList<T> values, IRandomService random)
     {
         if (values.Count == 0)
         {
             throw new InvalidOperationException("Random selection candidates cannot be empty.");
         }
 
-        return values[Random.Shared.Next(values.Count)];
+        return values[random.Next(0, values.Count)];
     }
 }

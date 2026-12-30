@@ -9,6 +9,24 @@ namespace Game.Tests;
 public sealed class StoryRuntimeTests
 {
     [Fact]
+    public async Task DialogueHintUsesInterpolatedSpeakerAndStopsAtChoice()
+    {
+        var script = StoryCompiler.Compile("""
+        # start
+        甲：第一句
+        第$ZHENLONG_LEVEL$关：[#expr=smile]第二句
+        甲：继续？
+        - 好
+          return
+        """);
+        var host = new RecordingHost();
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(storyScripts: [script]), host);
+        await session.StoryService.ExecuteAsync("start");
+        Assert.Equal(new DialoguePortraitHint("第1关", "smile"), host.Hints[0]);
+        Assert.Null(host.Hints[1]);
+    }
+
+    [Fact]
     public async Task DialogueVoiceIdsUseSourceBeforeInterpolationAndAllowDistinctTakes()
     {
         var script = StoryCompiler.Compile("""
@@ -365,6 +383,7 @@ public sealed class StoryRuntimeTests
     private sealed class RecordingHost : IRuntimeHost
     {
         public List<string> DialogueTexts { get; } = [];
+        public List<DialoguePortraitHint?> Hints { get; } = [];
         public List<int> OfferedOptionIndices { get; } = [];
         public int SelectedOptionIndex { get; init; }
         public BattleOutcome BattleOutcome { get; init; } = BattleOutcome.Win;
@@ -374,6 +393,7 @@ public sealed class StoryRuntimeTests
         {
             VoiceIds.Add(dialogue.VoiceId);
             DialogueTexts.Add(dialogue.Text);
+            Hints.Add(dialogue.NextPortrait);
             return ValueTask.CompletedTask;
         }
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken)

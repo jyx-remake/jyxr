@@ -49,6 +49,7 @@ script = ExtResource("2_script")
 TargetCharacterBoxScene = ExtResource("3_character_box")
 
 [node name="TitleLabel" type="Label" parent="ContentRoot" parent_id_path=PackedInt32Array(196658441) index="0" unique_id=1046855802]
+unique_name_in_owner = true
 layout_mode = 0
 offset_left = 760.0
 offset_top = 90.0
@@ -62,6 +63,7 @@ text = "选择人物"
 horizontal_alignment = 1
 
 [node name="ItemUseRow" type="HBoxContainer" parent="ContentRoot" parent_id_path=PackedInt32Array(196658441) index="1"]
+unique_name_in_owner = true
 layout_mode = 0
 offset_left = 360.0
 offset_top = 158.0

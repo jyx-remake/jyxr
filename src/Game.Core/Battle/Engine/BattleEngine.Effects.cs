@@ -27,7 +27,7 @@ public sealed partial class BattleEngine
     {
         foreach (var target in targets)
         {
-            var hit = ApplySkillDamage(state, source, target, skill);
+            var hit = ApplySkillDamage(state, source, target, skill, targets);
             if (hit.IsHitConfirmed)
             {
                 TriggerHooks(state, HookTiming.OnHitConfirmed, source, context =>
@@ -47,9 +47,11 @@ public sealed partial class BattleEngine
         }
     }
 
-    private BattleSkillHitResolution ApplySkillDamage(BattleState state, BattleUnit source, BattleUnit target, SkillInstance skill)
+    private BattleSkillHitResolution ApplySkillDamage(BattleState state, BattleUnit source, BattleUnit target, SkillInstance skill,
+        IReadOnlyList<BattleUnit> targets)
     {
-        var hitCheck = ResolveSkillHit(state, source, target, skill);
+        var input = new BattleDamageContext(source, target, skill, state.RuleSettings);
+        var hitCheck = ResolveSkillHit(state, input);
         if (hitCheck.IsCancelled)
         {
             AddMessage(state, new BattleFact(
@@ -60,20 +62,24 @@ public sealed partial class BattleEngine
             return new BattleSkillHitResolution(target, false, 0, false, hitCheck.SuppressHitEffects);
         }
 
-        var damageCalculation = _damageCalculator.CreateSkillDamageContext(
-            new BattleDamageContext(source, target, skill, state.RuleSettings));
+        var damageCalculation = _damageCalculator.CreateSkillDamageContext(input);
         ConfigureDamageCalculationHooks(state, source, target, skill, damageCalculation);
         var result = _damageCalculator.CalculateSkillDamage(damageCalculation);
         var damageMultiplier = BattleDamageRules.GetSkillDamageMultiplier(source, target);
         var resolvedDamageAmount = (int)Math.Floor(result.Amount * damageMultiplier);
+        var allocation = DamageAllocation.Preview(state, source, target, targets, resolvedDamageAmount);
+        if (allocation.UsageKey != null) state.TargetPolicy!.DamageCommitted(state, allocation);
+        if (allocation.Secondary is { } other && allocation.SecondaryAmount > 0)
+            _damageResolver.Apply(state, source, other, allocation.SecondaryAmount, skill, result.IsCritical,
+                lifestealRateBonus: damageCalculation.AdditionalLifestealRate, intendedTarget: target);
         var damageApplication = _damageResolver.Apply(
             state,
             source,
-            target,
-            resolvedDamageAmount,
+            allocation.Recipient,
+            allocation.Amount,
             skill,
             result.IsCritical,
-            lifestealRateBonus: damageCalculation.AdditionalLifestealRate);
+            lifestealRateBonus: damageCalculation.AdditionalLifestealRate, intendedTarget: target);
 
         return new BattleSkillHitResolution(
             damageApplication.Target,
@@ -83,16 +89,13 @@ public sealed partial class BattleEngine
             hitCheck.SuppressHitEffects || damageApplication.SuppressHitEffects);
     }
 
-    private BattleSkillHitCheck ResolveSkillHit(
-        BattleState state,
-        BattleUnit source,
-        BattleUnit target,
-        SkillInstance skill)
+    private BattleSkillHitCheck ResolveSkillHit(BattleState state, BattleDamageContext input)
     {
+        var (source, target, skill, _) = input;
         var hitState = BattleHitState.Hit;
         var suppressHitEffects = false;
 
-        if (Probability.RollChance(_random, target.GetStat(StatType.Evasion)))
+        if (state.Formula.Evades(input, _random))
         {
             hitState = BattleHitState.Miss;
             suppressHitEffects = true;
@@ -134,7 +137,7 @@ public sealed partial class BattleEngine
                     .Any()));
         }
 
-        if (hitState == BattleHitState.Miss && Probability.RollChance(_random, source.GetStat(StatType.Accuracy)))
+        if (hitState == BattleHitState.Miss && state.Formula.CorrectMiss(input, _random))
         {
             hitState = BattleHitState.Hit;
             suppressHitEffects = false;
@@ -320,6 +323,15 @@ public sealed partial class BattleEngine
                 continue;
             }
 
+            if (buff.Definition.Affixes.OfType<HookAffix>().Any(h => h.Timing == HookTiming.BeforeBuffRound))
+            {
+                TriggerHooks(state, HookTiming.BeforeBuffRound, unit, context =>
+                {
+                    context.Source = state.TryGetUnit(buff.SourceUnitId) ?? unit;
+                    context.Target = unit;
+                    context.Buff = buff;
+                }, hookFilter: h => buff.Definition.Affixes.Any(a => ReferenceEquals(a, h)));
+            }
             ApplyPeriodicBuffEffect(state, unit, buff);
             buff.ConsumeRound();
             if (buff.IsExpired)

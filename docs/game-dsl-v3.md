@@ -120,14 +120,27 @@ current_time_slot !in ['子', '丑']
 | 调用 | 返回 | 说明 |
 | --- | --- | --- |
 | `item_count(item_id)` | Number | 背包中的物品数量；未知物品 id 记录 Warning 并返回 `0`。 |
+| `chest_item_count(item_id)` | Number | 储物箱中的物品数量（含独立装备实例）；未知物品 id 记录 Warning 并返回 `0`。 |
 | `favorability(character_id='女主')` | Number | 指定关系目标的好感；别名 `haogan`。 |
+| `has_achievement(id)` | Boolean | 全局档案中是否已解锁指定称号（`nick` 资源组中的称号 ID）。 |
+| `resource_limit()` | Number | 当前周目基础生命、内力上限。设 n 为已完成周目数，结果为 maxHpMp + n × (maxHpMpPerRound + n × maxHpMpPerRoundGrowth)，增长项默认为零。 |
+| `chest_used()` | Number | 已占用的储物箱容量。 |
+| `chest_capacity()` | Number | 当前储物箱容量上限。 |
+| `external_skill_limit()` | Number | 外功数量上限。 |
+| `internal_skill_limit()` | Number | 内功数量上限。 |
+| `trial_completed_count()` | Number | 本轮已完成试炼的角色数。 |
+| `zhenlong_level()` | Number | 档案中的珍珑棋局进度。 |
+| `save_slot_title()` | String | 当前状态最近读入、手动保存或快速保存的槽位名称。新开局返回空串，后台自动保存不改变此值。 |
+| `character_name(character_id)` | String | 角色当前显示名称；优先读取队伍（含随队与后备池）中的实例名称，未建实例时回退角色模板名称。 |
 | `character_level(character_id)` | Number | 活动队伍角色等级。 |
 | `character_stat(character_id, stat)` | Number | 活动队伍角色基础属性。 |
 | `skill_level(character_id, skill_id)` | Number | 外功或内功等级；角色未学会时为 `0`。 |
 | `map_event_completed(map_id, location_id, event_id)` | Boolean | 指定地图地点下的事件是否已完成；事件 ID 只需在所属地点内唯一。 |
 | `story_completed(story_id)` | Boolean | 剧情是否完成；别名 `should_finish`。 |
+| `story_completed_count(story_id)` | Number | 本周目指定剧情已完成的累计次数。 |
 | `last_story_is(story_id)` | Boolean | 最近完成的剧情是否匹配；别名 `follow_story`。 |
 | `has_time_key(key)` | Boolean | 是否存在剧情限时 key。 |
+| `purchased_count(shop_id, product_id)` | Number | 本局在指定商店累计买入该商品的数量。卖出和使用不扣减。 |
 | `quest_is(id, stage)` | Boolean | [江湖簿](quests.md)当前是否处于指定阶段。可用于剧情、地图和世界触发，任务定义内部禁用。 |
 | `in_team(character_id)` | Boolean | 是否在活动队伍；别名 `active_party_contains`。 |
 | `has_var(name)` | Boolean | 动态剧情变量是否存在。 |
@@ -158,6 +171,10 @@ del quest_stage
 ```
 
 赋值和 `del` 是剧情 step，不能写在条件、函数参数、地图 action 或调试控制台中。`=` 创建变量或写入同类型值；`+=` / `-=` 只适用于已存在的 Number。`del` 清除不存在的名称时记录 Warning 并继续剧情。`set_flag(name)` 等价于写入 Boolean `true`；`clear_flag(name)` 等价于删除变量，并与裸语句共享保留名、类型和事件规则。
+
+### MOD 自定义玩法
+
+通过 `field_number`、`field_bool`、`field_text` 查询本轮字段，通过 `rule_number`、`rule_bool`、`rule_text` 调用带参数的只读规则。剧情命令包括 `field_set`、`field_add`、`field_reset`、`run_action` 和 `emit_signal`。定义、目标 ID、跨包访问和事件参数见[MOD 自定义玩法](mod-extensions.md)。
 
 ## 指令参考
 
@@ -207,6 +224,7 @@ change_favorability('女主', 5)
 | 调用 | 说明 | 别名 |
 | --- | --- | --- |
 | `journal(text, characterIds?)` | 记录独立见闻。可传人物 ID 列表，主角自动计入。指令执行时取时间，外层流程成功后写入手记和关联列传。[条件任务](quests.md)的阶段经过自动记录。 | `log` |
+| `quest_track(id)` | 追踪当前已入簿且可追踪的任务，按剧情中的即时阶段判断，流程提交后刷新地图。 | — |
 | `quest_set(id, stage)` | 将[江湖簿任务](quests.md)固定在指定阶段，存入本轮进度。 | — |
 | `quest_clear(id)` | 解除手动指定，恢复按阶段条件判断。 | — |
 | `set_flag(name)` | 写入 Boolean flag。 | — |
@@ -381,6 +399,8 @@ arena('擂台结束')
 ```
 
 ### 调试控制台
+
+`mod_explain("morality >= 50")` 解释当前表达式，`mod_history()` 查看最近的 MOD 字段变更。两者只在调试命令表中注册。
 
 控制台优先接受与内容完全相同的 DSL：
 

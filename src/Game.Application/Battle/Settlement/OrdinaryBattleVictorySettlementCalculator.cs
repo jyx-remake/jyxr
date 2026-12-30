@@ -1,6 +1,7 @@
+using Game.Core.Abstractions;
+using Game.Core.Engine;
 using Game.Core;
 using Game.Core.Battle;
-using Game.Core.Model.Character;
 
 namespace Game.Application;
 
@@ -15,7 +16,8 @@ public static class OrdinaryBattleVictorySettlementCalculator
         double goldDropChance,
         int playerTeam = DefaultPlayerTeam,
         int? rewardMemberCount = null,
-        double experienceMultiplier = 1d)
+        double experienceMultiplier = 1d,
+        IRandomService? random = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentOutOfRangeException.ThrowIfLessThan(goldDropChance, 0d);
@@ -26,7 +28,7 @@ public static class OrdinaryBattleVictorySettlementCalculator
             ArgumentOutOfRangeException.ThrowIfNegative(rewardMemberCount.Value);
         }
 
-        var playerUnitCount = rewardMemberCount ?? state.Units.Count(unit => unit.Team == playerTeam);
+        var playerUnitCount = rewardMemberCount ?? state.InitialUnits.Count(unit => unit.Team == playerTeam);
         if (playerUnitCount <= 0)
         {
             if (rewardMemberCount is null)
@@ -35,12 +37,12 @@ public static class OrdinaryBattleVictorySettlementCalculator
             }
         }
 
-        var enemyUnits = state.Units
+        var enemyUnits = state.InitialUnits
             .Where(unit => unit.Team != playerTeam)
             .ToArray();
 
         var totalExperienceBudget = enemyUnits.Sum(unit =>
-            CharacterLevelProgression.GetLevelUpExperience(unit.Character.Level) / 15d);
+            unit.Character.Growth.Character.Required(unit.Character.Level) / 15d);
         var baseExperiencePerMember = playerUnitCount > 0
             ? Math.Max(
                 MinimumExperiencePerMember,
@@ -52,10 +54,13 @@ public static class OrdinaryBattleVictorySettlementCalculator
             MinimumSilverReward,
             enemyUnits.Sum(unit => (int)Math.Pow(1.2d, unit.Character.Level)));
 
-        IReadOnlyList<RewardGrant> rewards = Probability.RollChance(goldDropChance)
+        IReadOnlyList<RewardGrant> rewards = Probability.RollChance(random ?? SharedRandomService.Instance, goldDropChance)
             ? [new YuanbaoRewardGrant(1)]
             : [];
 
+        if (playerUnitCount > 0)
+            experiencePerMember = (int)state.Rules.Resolve(BattleRuleValue.VictoryExperience, experiencePerMember, 1_000_000);
+        silver = (int)state.Rules.Resolve(BattleRuleValue.VictorySilver, silver, 1_000_000);
         return new OrdinaryBattleVictorySettlement(experiencePerMember, silver, rewards);
     }
 }

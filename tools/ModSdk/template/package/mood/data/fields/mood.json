@@ -1,0 +1,1 @@
+{"id":"mood.aggression","target":"character","type":"number","default":0,"min":0,"max":100,"overflow":"clamp"}

@@ -1,4 +1,6 @@
 using Game.Application;
+using Game.Core.Abstractions;
+using Game.Core.Battle;
 using Game.Core.Definitions;
 using Game.Core.Definitions.Skills;
 using Game.Core.Model;
@@ -8,6 +10,55 @@ namespace Game.Tests;
 
 public sealed class BattleServiceTests
 {
+    [Fact]
+    public void RegisteredRulesFollowBattleCreationAndSeeCurrentFields()
+    {
+        var session = CreateSession(CreateFixedPlayerBattle());
+        session.RuntimeServices.Decorate<Game.Core.Battle.BattleRuleSet>(previous =>
+            previous.Then("sample", c => c.Kind == Game.Core.Battle.BattleRuleValue.Movement &&
+                c.BattleId == "fixed_player" && ReferenceEquals(c.Fields, session.State.Story.Fields)
+                ? 9 : c.Value), "sample");
+        var state = session.BattleService.BuildBattleState(new OrdinaryBattleRequest("fixed_player", []));
+        Assert.Equal(9, state.Units[0].MovePower);
+    }
+
+    private sealed class FixedFormula : IBattleFormula
+    {
+        public int EvasionChecks { get; private set; }
+        public int Corrections { get; private set; }
+        public bool Evades(BattleDamageContext context, IRandomService random) { EvasionChecks++; return true; }
+        public bool CorrectMiss(BattleDamageContext context, IRandomService random) { Corrections++; return true; }
+
+        public BattleDamageCalculationContext Prepare(BattleDamageContext input) =>
+            new(input.Source, input.Target, input.Skill) { AttackLow = 37 };
+
+        public BattleDamageResult Resolve(BattleDamageCalculationContext context, IRandomService? random) =>
+            new((int)context.AttackLow + (random == null ? 0 : 1), false, 0, 0);
+    }
+
+    [Fact]
+    public void ReplacedFormulaIsScopedToOneSessionAndUsedForPreviewAndExecution()
+    {
+        var session = CreateSession(CreateFixedPlayerBattle());
+        var formula = new FixedFormula();
+        session.RuntimeServices.Replace<IBattleFormula>(formula, "custom");
+        var state = session.BattleService.BuildBattleState(new OrdinaryBattleRequest("fixed_player", []));
+        var hero = state.Units[0];
+        hero.Character.SetExternalSkillState(TestContentFactory.CreateExternalSkill("formula",powerBase:2,castSize:40),1,0,true);
+        var skill = hero.Character.ExternalSkills.Single(k => k.Id == "formula");
+        var input = new BattleDamageContext(hero, state.Units[1], skill);
+        var calculator = new BattleDamageCalculator();
+        Assert.Equal(37, calculator.EstimateSkillDamage(input).Amount);
+        Assert.Equal(38, calculator.CalculateSkillDamage(input).Amount);
+        var engine = new BattleEngine();
+        hero.ActionGauge = 100;
+        Assert.True(engine.BeginAction(state, hero.Id).Success);
+        Assert.True(engine.CastSkill(state, hero.Id, skill, state.Units[1].Position).Success);
+        Assert.Equal((1,1), (formula.EvasionChecks, formula.Corrections));
+        var other = CreateSession(CreateFixedPlayerBattle());
+        Assert.IsType<StandardBattleFormula>(other.RuntimeServices.GetRequired<IBattleFormula>());
+    }
+
     private const string ZhenlongWeaponId = "zhenlong_weapon";
     private const string ZhenlongArmorId = "zhenlong_armor";
     private const string ZhenlongAccessoryId = "zhenlong_accessory";
@@ -21,6 +72,59 @@ public sealed class BattleServiceTests
 
         Assert.Contains(state.Units, unit => unit.Team == 1 && unit.Character.Definition.Id == "shadow");
         Assert.Contains(state.Units, unit => unit.Team == 2 && unit.Character.Definition.Id == "enemy");
+        Assert.Equal(BattleGridDimensions.DefaultWidth, state.Grid.Width);
+        Assert.Equal(BattleGridDimensions.DefaultHeight, state.Grid.Height);
+    }
+
+    [Fact]
+    public void BuildBattleState_UsesConfiguredGameConfigGridAndAllowsBattleOverride()
+    {
+        var config = new GameConfig { BattleGrid = new BattleGridDimensions(15, 6) };
+        var configSizedBattle = new BattleDefinition
+        {
+            Id = "wide_battle",
+            Name = "wide_battle",
+            Background = "battle_bg/test",
+            Participants =
+            [
+                CreateParticipant(team: 1, x: 1, y: 1, characterId: "shadow"),
+                CreateParticipant(team: 2, x: 14, y: 5, characterId: "enemy"),
+            ],
+        };
+        var wideSession = CreateSession(configSizedBattle, config);
+        var wideState = wideSession.BattleService.BuildBattleState(new OrdinaryBattleRequest("wide_battle", []));
+        Assert.Equal(15, wideState.Grid.Width);
+        Assert.Equal(6, wideState.Grid.Height);
+
+        var overriddenSmaller = configSizedBattle with
+        {
+            Id = "small_override",
+            Grid = new BattleGridDimensions(8, 3),
+            Participants =
+            [
+                CreateParticipant(team: 1, x: 0, y: 0, characterId: "shadow"),
+                CreateParticipant(team: 2, x: 7, y: 2, characterId: "enemy"),
+            ],
+        };
+        var smallSession = CreateSession(overriddenSmaller, config);
+        var smallState = smallSession.BattleService.BuildBattleState(new OrdinaryBattleRequest("small_override", []));
+        Assert.Equal(8, smallState.Grid.Width);
+        Assert.Equal(3, smallState.Grid.Height);
+
+        var overriddenLarger = configSizedBattle with
+        {
+            Id = "large_override",
+            Grid = new BattleGridDimensions(18, 7),
+            Participants =
+            [
+                CreateParticipant(team: 1, x: 1, y: 1, characterId: "shadow"),
+                CreateParticipant(team: 2, x: 17, y: 6, characterId: "enemy"),
+            ],
+        };
+        var largeSession = CreateSession(overriddenLarger, new GameConfig());
+        var largeState = largeSession.BattleService.BuildBattleState(new OrdinaryBattleRequest("large_override", []));
+        Assert.Equal(18, largeState.Grid.Width);
+        Assert.Equal(7, largeState.Grid.Height);
     }
 
     [Fact]
@@ -171,12 +275,13 @@ public sealed class BattleServiceTests
     }
 
     [Theory]
-    [InlineData(EquipmentSlotType.Weapon)]
-    [InlineData(EquipmentSlotType.Armor)]
-    [InlineData(EquipmentSlotType.Accessory)]
+    [InlineData("weapon")]
+    [InlineData("armor")]
+    [InlineData("accessory")]
     public void BuildBattleState_ZhenlongqijuThrows_WhenConfiguredEnemyEquipmentSlotPoolIsEmpty(
-        EquipmentSlotType slotType)
+        string slotId)
     {
+        var slotType = new EquipmentSlotType(slotId);
         var config = CreateConfigWithoutEnemyRandomTalents(
             weaponIds: slotType == EquipmentSlotType.Weapon ? [] : null,
             armorIds: slotType == EquipmentSlotType.Armor ? [] : null,
@@ -191,13 +296,15 @@ public sealed class BattleServiceTests
     }
 
     [Theory]
-    [InlineData(EquipmentSlotType.Weapon, EquipmentSlotType.Armor)]
-    [InlineData(EquipmentSlotType.Armor, EquipmentSlotType.Accessory)]
-    [InlineData(EquipmentSlotType.Accessory, EquipmentSlotType.Weapon)]
+    [InlineData("weapon", "armor")]
+    [InlineData("armor", "accessory")]
+    [InlineData("accessory", "weapon")]
     public void BuildBattleState_ZhenlongqijuThrows_WhenConfiguredEnemyEquipmentSlotTypeMismatches(
-        EquipmentSlotType expectedSlotType,
-        EquipmentSlotType actualSlotType)
+        string expectedId,
+        string actualId)
     {
+        var expectedSlotType = new EquipmentSlotType(expectedId);
+        var actualSlotType = new EquipmentSlotType(actualId);
         var wrongEquipment = TestContentFactory.CreateEquipment("wrong_slot_equipment", actualSlotType);
         var wrongIds = new[] { wrongEquipment.Id };
         var config = CreateConfigWithoutEnemyRandomTalents(
@@ -214,6 +321,77 @@ public sealed class BattleServiceTests
 
         Assert.Contains(wrongEquipment.Id, exception.Message, StringComparison.Ordinal);
         Assert.Contains(expectedSlotType.ToString(), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildBattleState_AppliesConfiguredAndBattleOverrideBlockedCells()
+    {
+        var config = new GameConfig
+        {
+            EnemyRandomTalentIds = [],
+            EnemyRandomTalentCrazy1Ids = [],
+            EnemyRandomTalentCrazy2Ids = [],
+            EnemyRandomTalentCrazy3Ids = [],
+            BattleGrid = new BattleGridDimensions(21, 9),
+            BattleBlockedCells = [new GridPosition(20, 0), new GridPosition(19, 1)],
+        };
+        var defaultBattle = CreateFixedPlayerBattle();
+        var defaultSession = CreateSession(defaultBattle, config);
+        var defaultState = defaultSession.BattleService.BuildBattleState(new OrdinaryBattleRequest("fixed_player", []));
+
+        Assert.True(defaultState.Grid.IsBlocked(new GridPosition(20, 0)));
+        Assert.True(defaultState.Grid.IsBlocked(new GridPosition(19, 1)));
+        Assert.False(defaultState.Grid.IsBlocked(new GridPosition(5, 5)));
+
+        var overrideBattle = defaultBattle with
+        {
+            BlockedCells = [new GridPosition(5, 5)],
+        };
+        var overrideSession = CreateSession(overrideBattle, config);
+        var overrideState = overrideSession.BattleService.BuildBattleState(new OrdinaryBattleRequest("fixed_player", []));
+
+        Assert.False(overrideState.Grid.IsBlocked(new GridPosition(20, 0)));
+        Assert.True(overrideState.Grid.IsBlocked(new GridPosition(5, 5)));
+    }
+
+    [Fact]
+    public void ApplyPlayerBattleCarryover_RestoresPartyResourcesWhenBattleIsTrainingMode()
+    {
+        var heroDefinition = TestContentFactory.CreateCharacterDefinition(
+            Party.HeroCharacterId,
+            stats: new Dictionary<StatType, int>
+            {
+                [StatType.MaxHp] = 200,
+                [StatType.MaxMp] = 120,
+            });
+        var trainingBattle = new BattleDefinition
+        {
+            Id = "training_dummy",
+            Name = "练级木头人",
+            Background = "battle_bg/test",
+            TrainingMode = true,
+            Participants =
+            [
+                new BattleParticipantDefinition { Position = new GridPosition(1, 1), Team = 1, Facing = 1, PartyIndex = 0 },
+                CreateParticipant(team: 2, x: 4, y: 1, characterId: "enemy"),
+            ],
+        };
+        var session = CreateSession(trainingBattle, CreateConfigWithoutEnemyRandomTalents(), shadowDefinition: heroDefinition);
+        var hero = TestContentFactory.CreateCharacterInstance(Party.HeroCharacterId, heroDefinition);
+        hero.ApplyBattleCarryover(hp: 35, mp: 10, rage: 4);
+        var party = new Party();
+        party.AddMember(hero);
+        session.State.SetParty(party);
+
+        var state = session.BattleService.BuildBattleState(new OrdinaryBattleRequest("training_dummy", [Party.HeroCharacterId]));
+        var heroUnit = Assert.Single(state.Units.Where(unit => unit.Team == 1));
+        heroUnit.TakeDamage(20);
+
+        session.BattleService.ApplyPlayerBattleCarryover(state);
+
+        Assert.Equal(200, hero.CurrentHp);
+        Assert.Equal(120, hero.CurrentMp);
+        Assert.Equal(0, hero.CurrentRage);
     }
 
     private static GameSession CreateSession(

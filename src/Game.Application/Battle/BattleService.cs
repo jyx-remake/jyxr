@@ -40,7 +40,7 @@ public sealed class BattleService
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        var defeatedEnemyCount = state.Units.Count(unit =>
+        var defeatedEnemyCount = state.InitialUnits.Count(unit =>
             unit.Team != _session.Config.BattlePlayerTeam &&
             !unit.IsAlive);
         if (defeatedEnemyCount > 0)

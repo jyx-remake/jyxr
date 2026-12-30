@@ -27,6 +27,8 @@ public partial class SettingsSection : Control
 	private CheckBox _autoSaveCheckBox = null!;
 	private CheckBox _largeMapMovementAnimationCheckBox = null!;
 	private CheckBox _autoBattleCheckBox = null!;
+	private CheckBox _autoContinuousCheckBox = null!;
+	private CheckBox _continuousLegendEffectsCheckBox = null!;
 	private CheckBox _hideBattleHudDuringAutomatedTurnsCheckBox = null!;
 	private CheckBox _battleSpeedUpCheckBox = null!;
 	private CheckBox _typewriterDialogCheckBox = null!;
@@ -50,6 +52,8 @@ public partial class SettingsSection : Control
 		_autoSaveCheckBox = GetNode<CheckBox>("%AutoSaveCheckBox");
 		_largeMapMovementAnimationCheckBox = GetNode<CheckBox>("%LargeMapMovementAnimationCheckBox");
 		_autoBattleCheckBox = GetNode<CheckBox>("%AutoBattleCheckBox");
+		_autoContinuousCheckBox = GetNode<CheckBox>("%AutoContinuousCheckBox");
+		_continuousLegendEffectsCheckBox = GetNode<CheckBox>("%ContinuousLegendEffectsCheckBox");
 		_hideBattleHudDuringAutomatedTurnsCheckBox = GetNode<CheckBox>("%HideBattleHudDuringAutomatedTurnsCheckBox");
 		_battleSpeedUpCheckBox = GetNode<CheckBox>("%BattleSpeedUpCheckBox");
 		_typewriterDialogCheckBox = GetNode<CheckBox>("%TypewriterDialogCheckBox");
@@ -70,6 +74,8 @@ public partial class SettingsSection : Control
 		_autoSaveCheckBox.Toggled += _ => UpdateSettings("自动存档");
 		_largeMapMovementAnimationCheckBox.Toggled += _ => UpdateSettings("大地图移动动画");
 		_autoBattleCheckBox.Toggled += _ => UpdateSettings("自动战斗");
+		_autoContinuousCheckBox.Toggled += _ => UpdateSettings("自动连播");
+		_continuousLegendEffectsCheckBox.Toggled += _ => UpdateSettings("连播奥义特效");
 		_hideBattleHudDuringAutomatedTurnsCheckBox.Toggled += _ => UpdateSettings("战场自动行动时隐藏操作栏");
 		_battleSpeedUpCheckBox.Toggled += _ => UpdateSettings("战斗加速");
 		_typewriterDialogCheckBox.Toggled += _ => UpdateSettings("对话逐字显示");
@@ -131,6 +137,8 @@ public partial class SettingsSection : Control
 		_autoSaveCheckBox.SetPressedNoSignal(settings.AutoSave);
 		_largeMapMovementAnimationCheckBox.SetPressedNoSignal(settings.LargeMapMovementAnimationEnabled);
 		_autoBattleCheckBox.SetPressedNoSignal(settings.AutoBattle);
+		_autoContinuousCheckBox.SetPressedNoSignal(settings.AutoContinuous);
+		_continuousLegendEffectsCheckBox.SetPressedNoSignal(settings.ContinuousLegendEffects);
 		_hideBattleHudDuringAutomatedTurnsCheckBox.SetPressedNoSignal(settings.HideBattleHudDuringAutomatedTurns);
 		_battleSpeedUpCheckBox.SetPressedNoSignal(settings.BattleSpeedUp);
 		_typewriterDialogCheckBox.SetPressedNoSignal(settings.DialogueTypewriterEnabled);
@@ -162,6 +170,8 @@ public partial class SettingsSection : Control
 			ShowBattleHp = _showBattleHpCheckBox.ButtonPressed,
 			AutoSave = Game.State.Adventure.NoRegret ? current.AutoSave : _autoSaveCheckBox.ButtonPressed,
 			AutoBattle = _autoBattleCheckBox.ButtonPressed,
+			AutoContinuous = _autoContinuousCheckBox.ButtonPressed,
+			ContinuousLegendEffects = _continuousLegendEffectsCheckBox.ButtonPressed,
 			HideBattleHudDuringAutomatedTurns = _hideBattleHudDuringAutomatedTurnsCheckBox.ButtonPressed,
 			BattleSpeedUp = _battleSpeedUpCheckBox.ButtonPressed,
 			BattleSpeedMultiplier = ClampBattleSpeedMultiplier((int)Math.Round(_battleSpeedMultiplierSlider.Value)),

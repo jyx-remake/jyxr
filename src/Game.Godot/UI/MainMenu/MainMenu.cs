@@ -7,11 +7,13 @@ namespace Game.Godot.UI;
 
 public partial class MainMenu : Control
 {
+	private TextureButton _launcherButton = null!;
 	private TextureButton _startButton = null!;
 	private TextureButton _loadButton = null!;
 	private TextureButton _musicButton = null!;
 	private TextureRect _background = null!;
 	private bool _isStarting;
+	private bool _previousQuitOnGoBack;
 
 	public override void _Ready()
 	{
@@ -21,10 +23,15 @@ public partial class MainMenu : Control
 		}
 
 		_background = GetNode<TextureRect>("%Bg");
+		_launcherButton = GetNode<TextureButton>("%LauncherButton");
 		_startButton = GetNode<TextureButton>("%StartButton");
 		_loadButton = GetNode<TextureButton>("%LoadButton");
 		_musicButton = GetNode<TextureButton>("%MusicButton");
 
+		if (Game.IsDesktopPlatform) _launcherButton.TooltipText = _launcherButton.AccessibilityName;
+		_launcherButton.ButtonDown += () => _launcherButton.Scale = Vector2.One * 0.92f;
+		_launcherButton.ButtonUp += () => _launcherButton.Scale = Vector2.One;
+		_launcherButton.Pressed += ReturnToLauncher;
 		_startButton.Pressed += OnStartPressed;
 		_loadButton.Pressed += OnLoadPressed;
 		_musicButton.Pressed += OnMusicPressed;
@@ -32,6 +39,36 @@ public partial class MainMenu : Control
 		_background.Texture = AssetResolver.LoadTexture(Game.Config.MainMenuBackground);
 		UIRoot.Instance.SetHudSuppressed(true);
 		Game.Audio.PlayBgm(Game.Config.MainMenuMusic);
+
+		var tree = GetTree();
+		_previousQuitOnGoBack = tree.QuitOnGoBack;
+		tree.Root.GoBackRequested += OnGoBackRequested;
+		VisibilityChanged += UpdateBackPolicy;
+		UpdateBackPolicy();
+	}
+
+	public override void _ExitTree()
+	{
+		VisibilityChanged -= UpdateBackPolicy;
+		GetTree().Root.GoBackRequested -= OnGoBackRequested;
+		GetTree().QuitOnGoBack = _previousQuitOnGoBack;
+	}
+
+	private void UpdateBackPolicy() =>
+		GetTree().QuitOnGoBack = !IsVisibleInTree() && _previousQuitOnGoBack;
+
+	private void OnGoBackRequested()
+	{
+		if (!IsVisibleInTree() || _isStarting || UIRoot.Instance.TryHandlePanelBack()) return;
+		ReturnToLauncher();
+	}
+
+	private void ReturnToLauncher()
+	{
+		if (_isStarting || !IsVisibleInTree()) return;
+		_isStarting = true;
+		SetButtonsDisabled(true);
+		GameRuntimeBootstrap.ReturnToLauncher(GetTree());
 	}
 
 	private async void OnStartPressed()
@@ -105,6 +142,7 @@ public partial class MainMenu : Control
 
 	private void SetButtonsDisabled(bool disabled)
 	{
+		_launcherButton.Disabled = disabled;
 		_startButton.Disabled = disabled;
 		_loadButton.Disabled = disabled;
 		_musicButton.Disabled = disabled;

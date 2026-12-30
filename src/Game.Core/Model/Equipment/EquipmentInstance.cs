@@ -30,7 +30,8 @@ public sealed class EquipmentInstance : IAffixProvider
 
     public IReadOnlyList<AffixDefinition> Affixes => Definition.Affixes.Concat(ExtraAffixes).ToList();
 
-    public bool HasInstanceLevelDifferences => ExtraAffixes.Count > 0;
+    public string? InstanceData { get; init; }
+    public bool HasInstanceLevelDifferences => ExtraAffixes.Count > 0 || InstanceData != null;
 
     public IReadOnlyList<AffixDefinition> GetActiveAffixes() => Affixes;
 

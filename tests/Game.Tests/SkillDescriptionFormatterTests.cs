@@ -194,6 +194,8 @@ public sealed class SkillDescriptionFormatterTests
                 new RequiredInternalSkillLevelLegendConditionDefinition("required_internal", 6),
                 new RequiredSpecialSkillLegendConditionDefinition("required_special"),
                 new RequiredTalentLegendConditionDefinition("legend_talent"),
+                new RequiredBuffLegendConditionDefinition("stun"),
+                new RequiredBuffLegendConditionDefinition("stun", 2),
             ],
             [new SkillBuffDefinition(buff, 1, 2)],
             PowerExtra: 6d,
@@ -228,6 +230,8 @@ public sealed class SkillDescriptionFormatterTests
         Assert.Contains("[color=black]需要内功「required_internal」达到6级[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=black]需要特殊技能「凌波微步」[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=black]需要天赋「左右互搏」[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=black]需要状态「晕眩」[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=black]需要状态「晕眩」达到2级[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]特效：晕眩(1)[/color] [color=yellow]持续2回合[/color] [color=cyan]机缘命中[/color]", text, StringComparison.Ordinal);
     }
 

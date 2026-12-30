@@ -27,7 +27,12 @@ public sealed class WaitingTimelineState : BattleFlowState
 			return;
 		}
 
-		var actingUnit = context.ActingUnit ?? context.AdvanceTimelineToNextAction();
+		var actingUnit = context.ActingUnit ?? await context.AdvanceTimelineToNextActionAsync();
+		if (context.IsSurrenderRequested)
+		{
+			await machine.TransitionAsync(new BattleEndedState(false));
+			return;
+		}
 		if (actingUnit.Team == context.PlayerTeam && !context.IsAutoBattleEnabled)
 		{
 			context.AppendTurnLog(actingUnit, isAutomated: false);

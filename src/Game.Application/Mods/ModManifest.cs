@@ -36,7 +36,13 @@ public sealed record ModManifest(
     IReadOnlyList<string>? Packs = null,
     IReadOnlyList<string>? Assemblies = null,
     string? MinClientVersion = null,
-    IReadOnlyList<string>? Dependencies = null)
+    IReadOnlyList<string>? Dependencies = null,
+    int? ApiVersion = null,
+    bool RequiresCode = false,
+    IReadOnlyList<string>? Capabilities = null,
+    IReadOnlyList<string>? ExclusiveCapabilities = null,
+    IReadOnlyList<string>? CompatibleGameIds = null,
+    IReadOnlyList<string>? IncludedAddons = null)
 {
     public const string FileName = "mod.json";
     public const string DataDirectoryName = "data";
@@ -78,8 +84,16 @@ public sealed record ModManifest(
             throw new InvalidOperationException($"Game mod '{Id}' must declare structural save impact.");
         }
 
+        var provided = new HashSet<string>(StringComparer.Ordinal) { Id };
+        foreach (var id in (CompatibleGameIds ?? []).Concat(IncludedAddons ?? []))
+        {
+            EnsureStableId(id, nameof(CompatibleGameIds) + "/" + nameof(IncludedAddons));
+            if (Type != ModType.Game || !provided.Add(id))
+                throw new InvalidOperationException($"Only game mods can declare distinct compatible games and included addons: '{Id}', '{id}'.");
+        }
+
         _ = ResolvedPacks;
-        _ = ResolvedAssemblies;
+        ValidateCodeDeclaration();
         var dependencies = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dependencyId in ResolvedDependencies)
         {
@@ -96,6 +110,24 @@ public sealed record ModManifest(
         }
     }
 
+    internal void ValidateCodeDeclaration()
+    {
+        var entries = ResolvedAssemblies;
+        if (entries.Count == 0 && (RequiresCode || ApiVersion != null || Capabilities?.Count > 0 || ExclusiveCapabilities?.Count > 0))
+            throw new InvalidOperationException($"Mod '{Id}' declares code features without assemblies.");
+        if (entries.Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count ||
+            entries.Any(x => !x.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"Mod '{Id}' requires distinct .dll entry paths.");
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in Capabilities ?? [])
+        {
+            EnsureStableId(name, nameof(Capabilities));
+            if (!names.Add(name)) throw new InvalidOperationException($"Mod '{Id}' repeats capability '{name}'.");
+        }
+        foreach (var name in ExclusiveCapabilities ?? [])
+            if (!names.Remove(name)) throw new InvalidOperationException($"Mod '{Id}' must declare exclusive capability '{name}' once in capabilities.");
+    }
+
     private static IReadOnlyList<string> NormalizeRelativePaths(IReadOnlyList<string>? paths) =>
         paths is null
             ? []
@@ -107,16 +139,15 @@ public sealed record ModManifest(
     {
         var normalized = string.IsNullOrWhiteSpace(path)
             ? fallback
-            : path.Trim().Replace('\\', '/').Trim('/');
+            : path.Trim().Replace('\\', '/');
         if (string.IsNullOrWhiteSpace(normalized))
         {
             return string.Empty;
         }
 
         if (Path.IsPathRooted(normalized) ||
-            normalized.StartsWith("res://", StringComparison.Ordinal) ||
-            normalized.StartsWith("user://", StringComparison.Ordinal) ||
-            normalized.Split('/').Any(static part => part == ".."))
+            normalized.Contains(':') ||
+            normalized.Split('/').Any(static part => part is ".." or ""))
         {
             throw new InvalidOperationException($"Mod manifest path must be relative and stay inside the mod directory: {path}");
         }

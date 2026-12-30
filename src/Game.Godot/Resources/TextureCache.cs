@@ -10,6 +10,7 @@ internal sealed class TextureCache : IDisposable
 	private readonly Dictionary<ulong, LinkedListNode<TextureGroup>> _retainedGroups = [];
 	private readonly LinkedList<TextureGroup> _recentGroups = [];
 	private int _loadsSincePrune;
+	private long _releasedBytes;
 
 	public TextureCache(long budgetBytes)
 	{
@@ -42,10 +43,9 @@ internal sealed class TextureCache : IDisposable
 			return true;
 		}
 
-		texture = entry.Reference.GetRef().AsGodotObject() as Texture2D;
+		texture = GodotObject.InstanceFromId(entry.TextureId) as Texture2D;
 		if (texture is null)
 		{
-			entry.Reference.Dispose();
 			_sources.Remove(source);
 			return false;
 		}
@@ -65,8 +65,9 @@ internal sealed class TextureCache : IDisposable
 
 		var rootId = root.GetInstanceId();
 		var estimatedBytes = EstimateBytes(root);
-		var entry = new TextureEntry(GodotObject.WeakRef(texture)!, rootId, estimatedBytes);
+		var entry = new TextureEntry(texture.GetInstanceId(), rootId, estimatedBytes);
 		_sources.Add(source, entry);
+		if (estimatedBytes > BudgetBytes) AccountForRelease(estimatedBytes);
 		Retain(source, texture, rootId, estimatedBytes);
 		Loads++;
 		if (++_loadsSincePrune >= PruneInterval)
@@ -93,13 +94,27 @@ internal sealed class TextureCache : IDisposable
 
 		node.Value.Textures[source] = texture;
 		Touch(node);
+		long released = 0;
 		while (RetainedBytes > BudgetBytes && _recentGroups.First is { } oldest)
 		{
 			_recentGroups.RemoveFirst();
 			_retainedGroups.Remove(oldest.Value.RootId);
 			RetainedBytes -= oldest.Value.EstimatedBytes;
+			released += oldest.Value.EstimatedBytes;
 			Evictions++;
 		}
+		if (released > 0) AccountForRelease(released);
+	}
+
+	private void AccountForRelease(long bytes)
+	{
+		// A small managed wrapper can keep a large native image alive. Never
+		// Dispose a shared texture: a panel or plugin may still use its wrapper.
+		if (!Game.IsMobilePlatform) return;
+		_releasedBytes += bytes;
+		if (_releasedBytes < 32L * 1024 * 1024) return;
+		_releasedBytes = 0;
+		GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
 	}
 
 	private void Touch(LinkedListNode<TextureGroup> node)
@@ -112,9 +127,8 @@ internal sealed class TextureCache : IDisposable
 	{
 		foreach (var (source, entry) in _sources.ToArray())
 		{
-			if (entry.Reference.GetRef().AsGodotObject() is null)
+			if (!GodotObject.IsInstanceIdValid(entry.TextureId))
 			{
-				entry.Reference.Dispose();
 				_sources.Remove(source);
 			}
 		}
@@ -151,16 +165,11 @@ internal sealed class TextureCache : IDisposable
 	{
 		_retainedGroups.Clear();
 		_recentGroups.Clear();
-		foreach (var entry in _sources.Values)
-		{
-			entry.Reference.Dispose();
-		}
-
 		_sources.Clear();
 		RetainedBytes = 0;
 	}
 
-	private sealed record TextureEntry(WeakRef Reference, ulong RootId, long EstimatedBytes);
+	private sealed record TextureEntry(ulong TextureId, ulong RootId, long EstimatedBytes);
 
 	private sealed class TextureGroup(ulong rootId, long estimatedBytes)
 	{

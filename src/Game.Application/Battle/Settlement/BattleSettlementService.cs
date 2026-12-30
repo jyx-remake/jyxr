@@ -17,9 +17,12 @@ internal sealed class BattleSettlementService(
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(request);
         var battle = session.ContentRepository.GetBattle(request.BattleId);
-        return request is ZhenlongqijuBattleRequest zhenlongqiju
+        var settlement = request is ZhenlongqijuBattleRequest zhenlongqiju
             ? PreviewZhenlongqijuSettlement(state, zhenlongqiju.Level)
             : PreviewOrdinarySettlement(state, battle.ExperienceMultiplier);
+        return session.RuntimeServices.TryGet<BattleRewardRule>(out var rule)
+            ? rule(request.BattleId, session.RandomService, settlement)
+            : settlement;
     }
 
     public void ApplyVictorySettlement(BattleState state, OrdinaryBattleVictorySettlement settlement)
@@ -51,7 +54,8 @@ internal sealed class BattleSettlementService(
             session.Config.BattleGoldDropChance,
             PlayerTeam,
             rewardUnitCount,
-            experienceMultiplier);
+            experienceMultiplier,
+            session.RandomService);
         var drops = OrdinaryBattleLootGenerator.Generate(
             state,
             session.ContentRepository,
@@ -69,7 +73,7 @@ internal sealed class BattleSettlementService(
     {
         ArgumentOutOfRangeException.ThrowIfNegative(level);
         var settlement = OrdinaryBattleVictorySettlementCalculator.Calculate(
-            state, 0d, PlayerTeam, GetRewardUnits(state).Count());
+            state, 0d, PlayerTeam, GetRewardUnits(state).Count(), random: session.RandomService);
         return settlement with
         {
             Rewards = settlement.Rewards

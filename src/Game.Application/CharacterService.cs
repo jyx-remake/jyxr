@@ -189,8 +189,8 @@ public sealed class CharacterService
             return;
         }
 
-        var currentLevelStartExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(character.Level);
-        var requiredTotalExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(targetLevel);
+        var currentLevelStartExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(character.Level, character.Growth.Character);
+        var requiredTotalExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(targetLevel, character.Growth.Character);
         GainExperience(characterId, requiredTotalExperience - currentLevelStartExperience);
     }
 

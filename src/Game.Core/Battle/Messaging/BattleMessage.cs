@@ -59,6 +59,7 @@ public sealed record BattleCue : BattleMessage
         FloatText = floatText;
     }
 
+    public (ProviderKind Kind, string Id, int Index)? Hook { get; init; }
     public BattleCueKind Kind { get; }
     public BattleSpeechCue? Speech { get; }
     public BattleFloatTextCue? FloatText { get; }
@@ -112,12 +113,16 @@ public enum BattleFactKind
     ScopedEffectRemoved,
     SkillLeveledUp,
     CharacterLeveledUp,
+    UnitSummoned,
+    SkillCooldownChanged,
+    SilverGranted,
 }
 
 public enum BattleCueKind
 {
     SpeechRequested,
     FloatTextRequested,
+    HookActivated,
 }
 
 public enum BattleTraceKind
@@ -159,7 +164,11 @@ public enum BattleFloatTextStyle
     Harmful,
     Special,
 }
-public sealed record BattleDamageEvent(int Amount, bool IsCritical = false, string? SourceUnitId = null);
+public sealed record BattleDamageEvent(int Amount, bool IsCritical = false, string? SourceUnitId = null)
+{
+    public string? SkillId { get; init; }
+    public string? ProtectedUnitId { get; init; }
+}
 public sealed record BattleLifestealEvent(int Amount);
 public sealed record BattleSkillExperienceEvent(string SkillId, string SkillName, SkillKind SkillKind, int AddedExperience, int OldLevel, int NewLevel);
 public sealed record BattleCharacterExperienceEvent(string CharacterId, string CharacterName, int AddedExperience, int OldLevel, int NewLevel);

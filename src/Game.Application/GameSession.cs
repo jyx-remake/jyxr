@@ -1,3 +1,5 @@
+using Game.Core.Engine;
+using Game.Application.Mods;
 using Game.Core.Abstractions;
 using Game.Core.Model;
 
@@ -12,8 +14,9 @@ public sealed class GameSession
         GameProfile? initialProfile = null,
         GameConfig? config = null,
         IRandomService? randomService = null,
-        TimeProvider? timeProvider = null)
-        : this(initialState, contentRepository, NullRuntimeHost.Instance, logger, initialProfile, config, randomService: randomService, timeProvider: timeProvider)
+        TimeProvider? timeProvider = null,
+        ModRuntimeRegistry? runtimeServices = null)
+        : this(initialState, contentRepository, NullRuntimeHost.Instance, logger, initialProfile, config, randomService: randomService, timeProvider: timeProvider, runtimeServices: runtimeServices)
     {
     }
 
@@ -26,16 +29,19 @@ public sealed class GameSession
         GameConfig? config = null,
         GameSettings? settings = null,
         IRandomService? randomService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ModRuntimeRegistry? runtimeServices = null)
     {
         ArgumentNullException.ThrowIfNull(initialState);
         ArgumentNullException.ThrowIfNull(contentRepository);
         ArgumentNullException.ThrowIfNull(storyRuntimeHost);
         State = initialState;
         Profile = initialProfile ?? new GameProfile();
-        Config = config ?? new GameConfig();
         Settings = settings ?? new GameSettings();
         ContentRepository = contentRepository;
+        RuntimeServices = runtimeServices ?? ModRuntimeRegistry.CreateDefault();
+        Config = RuntimeServices.ResolveConfig(config ?? new GameConfig());
+        BindGrowth(initialState);
         DiagnosticLogger = logger ?? NullDiagnosticLogger.Instance;
         RandomService = randomService ?? SharedRandomService.Instance;
         GameExpressionSymbols.ValidateDynamicVariables(initialState, StoryExecutionContext.Empty);
@@ -49,10 +55,12 @@ public sealed class GameSession
         PartyService = new PartyService(this);
         InventoryService = new InventoryService(this);
         ChestService = new ChestService(this);
+        ItemTransactions = new(this);
         CharacterService = new CharacterService(this);
         ItemUseService = new ItemUseService(this);
         RewardGrantService = new RewardGrantService(this);
         ShopService = new ShopService(this);
+        EquipmentAffixService = new EquipmentAffixService(this);
         EquipmentRefinementService = new EquipmentRefinementService(this);
         BattleService = new BattleService(this);
         SpecialBattleService = new SpecialBattleService(this);
@@ -61,8 +69,13 @@ public sealed class GameSession
         MapService = new MapService(this);
         StoryTimeKeyExpirationService = new StoryTimeKeyExpirationService(this);
         StoryService = new StoryService(this, storyRuntimeHost);
+        initialState.Story.Fields.Validate(contentRepository);
+        ModStates = new ModStateService(this);
+        ModStates.Prepare(initialState.Story);
+        Extensions = new ModExtensionService(this);
         Quests = new QuestService(this);
         Narrative = new NarrativeService(this);
+        RuntimeServices.BindFeatures(new(new(Events), Extensions, ModStates));
     }
 
     public SessionEvents Events { get; } = new();
@@ -71,6 +84,7 @@ public sealed class GameSession
     public GameConfig Config { get; }
     public GameSettings Settings { get; }
     public IContentRepository ContentRepository { get; }
+    public ModRuntimeRegistry RuntimeServices { get; }
     public IRandomService RandomService { get; }
     internal IDiagnosticLogger DiagnosticLogger { get; }
     public SkillMaxLevelPolicy SkillMaxLevelPolicy { get; }
@@ -82,11 +96,13 @@ public sealed class GameSession
     public SessionFlowService SessionFlowService { get; }
     public PartyService PartyService { get; }
     public InventoryService InventoryService { get; }
+    public ItemTransactionService ItemTransactions { get; }
     public ChestService ChestService { get; }
     public CharacterService CharacterService { get; }
     public ItemUseService ItemUseService { get; }
     public RewardGrantService RewardGrantService { get; }
     public ShopService ShopService { get; }
+    public EquipmentAffixService EquipmentAffixService { get; }
     public EquipmentRefinementService EquipmentRefinementService { get; }
     public BattleService BattleService { get; }
     public SpecialBattleService SpecialBattleService { get; }
@@ -97,23 +113,32 @@ public sealed class GameSession
     public StoryService StoryService { get; }
     public QuestService Quests { get; }
     public NarrativeService Narrative { get; }
+    public ModStateService ModStates { get; }
+    public ModExtensionService Extensions { get; }
 
-    public void ReplaceState(GameState state)
+    private void BindGrowth(GameState state)
+    {
+        foreach (var character in state.Party.GetAllCharacters()) character.BindGrowth(Config.Growth);
+    }
+
+    public void ReplaceState(GameState state) => ReplaceState(state, stopPlayTime: false);
+
+    internal void ReplaceState(GameState state, bool stopPlayTime, string slotTitle = "")
     {
         ArgumentNullException.ThrowIfNull(state);
         GameExpressionSymbols.ValidateDynamicVariables(state, StoryExecutionContext.Empty);
+        state.Story.Fields.Validate(ContentRepository);
+        ModStates.Prepare(state.Story);
+        if (stopPlayTime) PlayTimeService.Stop();
+        BindGrowth(state);
         State = state;
+        SaveGameService.RecordSlot(slotTitle);
         Execution.Reset();
+        Extensions.Reset();
         Quests.Reset();
         Narrative.Reset();
     }
 
     public void ReplaceProfile(GameProfile profile) => Profile = profile;
 
-    private sealed class SharedRandomService : IRandomService
-    {
-        public static SharedRandomService Instance { get; } = new();
-        public double NextDouble() => Random.Shared.NextDouble();
-        public int Next(int minInclusive, int maxExclusive) => Random.Shared.Next(minInclusive, maxExclusive);
-    }
 }

@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/character_panel/equipment_box.tscn" id="5_box"]
 [ext_resource type="PackedScene" uid="uid://b1hd7sr7biah0" path="res://scenes/ui/base/jy_button.tscn" id="6_slot_button"]
 [ext_resource type="PackedScene" uid="uid://ce4xlwqhj1spu" path="res://scenes/ui/character_panel/equipment_selection_panel.tscn" id="7_selection_panel"]
+[ext_resource type="Texture2D" uid="uid://bg3sue15mods2" path="res://assets/art/ui/zbk_jingshu.png" id="8_book_slot"]
+[ext_resource type="Texture2D" uid="uid://bvter1ntp6a17" path="res://assets/art/ui/zbk_mask.png" id="9_title_slot"]
 
 [node name="CharacterEquipmentTab" type="Control" unique_id=372872577]
 layout_mode = 3
@@ -14,61 +16,25 @@ anchors_preset = 0
 script = ExtResource("1_script")
 EquipmentSelectionPanelScene = ExtResource("7_selection_panel")
 
-[node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=1750653590]
+ButtonScene = ExtResource("6_slot_button")
+BoxScene = ExtResource("5_box")
+EmptyTexture = ExtResource("9_title_slot")
+Textures = Dictionary[String, Texture2D]({
+"weapon": ExtResource("2_weapon_slot"),
+"armor": ExtResource("3_armor_slot"),
+"accessory": ExtResource("4_accessory_slot"),
+"book": ExtResource("8_book_slot")
+})
+
+[node name="SlotScroll" type="ScrollContainer" parent="."]
 layout_mode = 0
-offset_left = 236.0
 offset_top = 120.0
-offset_right = 936.0
-offset_bottom = 320.0
-theme_override_constants/separation = 50
+offset_right = 1172.0
+offset_bottom = 346.0
+vertical_scroll_mode = 0
 
-[node name="WeaponSlot" parent="HBoxContainer" unique_id=663832615 instance=ExtResource("6_slot_button")]
+[node name="SlotContainer" type="HBoxContainer" parent="SlotScroll" unique_id=1750653590]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 200)
 layout_mode = 2
-texture_normal = ExtResource("2_weapon_slot")
-
-[node name="WeaponBox" parent="HBoxContainer/WeaponSlot" unique_id=111528472 instance=ExtResource("5_box")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_left = 9.0
-offset_top = 6.0
-offset_right = 189.0
-offset_bottom = 186.0
-scale = Vector2(1.4048016, 1.4048016)
-pivot_offset = Vector2(90, 90)
-
-[node name="ArmorSlot" parent="HBoxContainer" unique_id=643875073 instance=ExtResource("6_slot_button")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 200)
-layout_mode = 2
-texture_normal = ExtResource("3_armor_slot")
-
-[node name="ArmorBox" parent="HBoxContainer/ArmorSlot" unique_id=1877322927 instance=ExtResource("5_box")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_left = 9.0
-offset_top = 6.0
-offset_right = 189.0
-offset_bottom = 186.0
-scale = Vector2(1.4048016, 1.4048016)
-pivot_offset = Vector2(90, 90)
-
-[node name="AccessorySlot" parent="HBoxContainer" unique_id=583114036 instance=ExtResource("6_slot_button")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 200)
-layout_mode = 2
-texture_normal = ExtResource("4_accessory_slot")
-
-[node name="AccessoryBox" parent="HBoxContainer/AccessorySlot" unique_id=1035500963 instance=ExtResource("5_box")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_left = 9.0
-offset_top = 6.0
-offset_right = 189.0
-offset_bottom = 186.0
-scale = Vector2(1.4048016, 1.4048016)
-pivot_offset = Vector2(90, 90)
+size_flags_horizontal = 3
+alignment = 1

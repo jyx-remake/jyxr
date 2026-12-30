@@ -13,10 +13,12 @@ internal sealed class BattleBoardController(
     BattlePresenter presenter,
     int playerTeam,
     Func<BattleState?> stateProvider,
-    Func<IReadOnlyDictionary<GridPosition, int>> reachablePositionsProvider)
+    Func<IReadOnlyDictionary<GridPosition, int>> reachablePositionsProvider,
+    Action<IReadOnlyList<BattleBoardUnitVisual>>? onUnitsCommitted = null)
 {
     private const int CellWidth = 144;
     private const int CellHeight = 144;
+    private readonly Dictionary<string, AnimationLibrary> _animations = new(StringComparer.Ordinal);
     private static readonly Color DefaultCellColor = new(0.2f, 0.2f, 0.2f, 0.2f);
     private static readonly Color MoveColor = new(0.2f, 0.6f, 1f, 0.35f);
     private static readonly Color ActingColor = new(1f, 1f, 0.2f, 0.5f);
@@ -25,6 +27,68 @@ internal sealed class BattleBoardController(
     private static readonly Color TargetColor = new(1f, 0.95f, 0.55f, 0.8f);
     private static readonly Color PossibleImpactColor = new(0.2f, 0.2f, 0.2f, 0.5f);
     private static readonly Color ActualImpactColor = new(1f, 0.3f, 0.2f, 1f);
+    public async Task PrepareUnitsAsync(BattleState state, BattleRuntimeScope scope, Action<int> reportReady)
+    {
+        var tree = board.GetTree();
+        var models = new Queue<string>(state.Units.Select(u => AssetResolver.ResolveCharacterModelId(u.Character))
+            .OfType<string>().Where(id => !string.IsNullOrWhiteSpace(id)).Distinct());
+        var portraits = new Queue<string>(state.Units.Select(u => u.Character.Portrait)
+            .OfType<string>().Where(id => !string.IsNullOrWhiteSpace(id)).Distinct());
+
+        var total = models.Count + portraits.Count + state.Units.Count;
+        var ready = 0;
+        void Advance() => reportReady(++ready * 100 / total);
+
+        // Bounded workers resume on Godot's main thread. Drain in-flight loads on cancellation.
+        async Task LoadModels()
+        {
+            while (scope.IsCurrent() && models.TryDequeue(out var model))
+            {
+                var animation = await AssetResolver.PrepareCombatantAnimationAsync(model, tree);
+                scope.Check();
+                if (animation is not null) _animations[model] = animation;
+                Advance();
+            }
+        }
+
+        async Task LoadPortraits()
+        {
+            while (scope.IsCurrent() && portraits.TryDequeue(out var portrait))
+            {
+                await AssetResolver.PrepareExternalTextureAsync(portrait, scope.IsCurrent);
+                scope.Check();
+                Advance();
+            }
+        }
+
+        async Task CreateViews()
+        {
+            var start = Time.GetTicksUsec();
+            foreach (var unit in state.Units)
+            {
+                scope.Check();
+                board.PrepareUnitView(unit.Id);
+                Advance();
+                if (Time.GetTicksUsec() - start < 5000) continue;
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                start = Time.GetTicksUsec();
+            }
+        }
+
+        await Task.WhenAll(LoadModels(), LoadModels(), LoadModels(), LoadPortraits(), LoadPortraits(), CreateViews());
+        scope.Check();
+    }
+
+    private AnimationLibrary? GetAnimation(BattleUnit unit)
+    {
+        var model = AssetResolver.ResolveCharacterModelId(unit.Character);
+        if (model is null) return null;
+        if (_animations.TryGetValue(model, out var cached)) return cached;
+        var animation = AssetResolver.LoadCombatantAnimation(model);
+        if (animation is not null) _animations[model] = animation;
+        return animation;
+    }
+
     public void Commit(BattleInteractionState interaction)
     {
         var state = stateProvider();
@@ -52,13 +116,20 @@ internal sealed class BattleBoardController(
 
     private void RefreshUnits(BattleState state)
     {
+        var visuals = CaptureUnits(state);
+        board.RenderUnits(visuals);
+        onUnitsCommitted?.Invoke(visuals);
+    }
+
+    internal BattleBoardUnitVisual[] CaptureUnits(BattleState state, IReadOnlySet<string>? ids = null)
+    {
         var actingUnitId = state.CurrentAction?.ActingUnitId;
-        board.RenderUnits(state.Units.Select(unit => new BattleBoardUnitVisual(
+        return state.Units.Where(unit => ids == null || ids.Contains(unit.Id)).Select(unit => new BattleBoardUnitVisual(
             unit.Id,
             unit.Character.Name,
             unit.Position,
             unit.Facing,
-            AssetResolver.LoadCombatantAnimation(unit.Character),
+            GetAnimation(unit),
             unit.Id == actingUnitId,
             unit.IsAlive,
             unit.Team == playerTeam,
@@ -67,11 +138,12 @@ internal sealed class BattleBoardController(
             unit.Mp,
             unit.MaxMp,
             unit.Rage,
+            unit.RageLimit,
             (int)Math.Round(unit.ActionGauge, MidpointRounding.AwayFromZero),
             AssetResolver.LoadTexture(unit.Character.Portrait),
             unit.ActiveBuffs.Select(static buff => new BattleBoardBuffVisual(
                 buff.Definition.Name, buff.Definition.IsDebuff, buff.Level, buff.RemainingTurns)).ToArray()))
-            .ToArray());
+            .ToArray();
     }
 
     private Highlights ResolveHighlights(BattleState state, BattleInteractionState interaction)
@@ -97,17 +169,13 @@ internal sealed class BattleBoardController(
     {
         var castSize = BattleSkillTargeting.ResolveEffectiveCastSize(unit, skill);
         var impactSize = BattleSkillTargeting.ResolveEffectiveImpactSize(unit, skill);
-        var targets = BattleSkillTargeting.EnumerateCastTargets(
-            unit.Position,
-            castSize,
-            skill.CanCastAtSelf,
-            state.Grid);
+        var targets = BattleSkillTargeting.LegalTargets(state, unit, skill, unit.Position, castSize, impactSize, out _);
         var possible = targets.SelectMany(target => BattleEngine.GetImpactPositions(
-                unit.Position, target, skill.ImpactType, impactSize).Where(state.Grid.Contains))
+                unit.Position, target, skill.ImpactType, impactSize).Where(state.Grid.IsWalkable))
             .ToHashSet();
         var actual = hoveredPosition is { } hovered && targets.Contains(hovered)
             ? BattleEngine.GetImpactPositions(unit.Position, hovered, skill.ImpactType, impactSize)
-                .Where(state.Grid.Contains).ToHashSet()
+                .Where(state.Grid.IsWalkable).ToHashSet()
             : [];
         return new Highlights(skill: targets, possible: possible, actual: actual);
     }

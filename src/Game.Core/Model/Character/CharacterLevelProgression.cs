@@ -22,20 +22,20 @@ public static class CharacterLevelProgression
         return required;
     }
 
-    public static int GetTotalExperienceRequiredForLevel(int level)
+    public static int GetTotalExperienceRequiredForLevel(int level, CharacterGrowthRules? rules = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
 
         var totalRequired = 0;
         for (var currentLevel = 1; currentLevel < level; currentLevel += 1)
         {
-            totalRequired = checked(totalRequired + GetLevelUpExperience(currentLevel));
+            totalRequired = checked(totalRequired + (rules ?? CharacterGrowthRules.Default).Required(currentLevel));
         }
 
         return totalRequired;
     }
 
-    public static int ResolveLevel(int totalExperience, int? maxLevel = null)
+    public static int ResolveLevel(int totalExperience, int? maxLevel = null, CharacterGrowthRules? rules = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(totalExperience);
         var effectiveMaxLevel = ResolveMaxLevel(maxLevel);
@@ -44,7 +44,7 @@ public static class CharacterLevelProgression
         var requiredTotalExperience = 0;
         for (var currentLevel = 1; currentLevel < effectiveMaxLevel; currentLevel += 1)
         {
-            requiredTotalExperience = checked(requiredTotalExperience + GetLevelUpExperience(currentLevel));
+            requiredTotalExperience = checked(requiredTotalExperience + (rules ?? CharacterGrowthRules.Default).Required(currentLevel));
             if (totalExperience < requiredTotalExperience)
             {
                 break;
@@ -59,20 +59,20 @@ public static class CharacterLevelProgression
     public static (int CurrentExperience, int NextLevelExperience) GetDisplayProgress(
         int level,
         int totalExperience,
-        int? maxLevel = null)
+        int? maxLevel = null, CharacterGrowthRules? rules = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(totalExperience);
         var effectiveMaxLevel = ResolveMaxLevel(maxLevel);
 
         var clampedLevel = Math.Min(level, effectiveMaxLevel);
-        var nextLevelExperience = GetLevelUpExperience(clampedLevel);
+        var nextLevelExperience = (rules ?? CharacterGrowthRules.Default).Required(clampedLevel);
         if (clampedLevel >= effectiveMaxLevel)
         {
             return (nextLevelExperience, nextLevelExperience);
         }
 
-        var currentLevelStartExperience = GetTotalExperienceRequiredForLevel(clampedLevel);
+        var currentLevelStartExperience = GetTotalExperienceRequiredForLevel(clampedLevel, rules);
         var currentExperience = Math.Clamp(totalExperience - currentLevelStartExperience, 0, nextLevelExperience);
         return (currentExperience, nextLevelExperience);
     }

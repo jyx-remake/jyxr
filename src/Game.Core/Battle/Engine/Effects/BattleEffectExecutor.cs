@@ -1,4 +1,5 @@
 using Game.Core.Affix;
+using Game.Core.Model;
 using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
@@ -13,6 +14,7 @@ internal sealed class BattleEffectExecutor(BattleEngine engine)
         BattleState state,
         BattleUnit source,
         IReadOnlyList<BattleUnit> primaryTargets,
+        GridPosition aim,
         BattleEffectDefinition effect,
         SkillInstance skill)
     {
@@ -29,6 +31,7 @@ internal sealed class BattleEffectExecutor(BattleEngine engine)
                 state,
                 source,
                 targets,
+                aim,
                 skill,
                 engine.RandomService));
             return;

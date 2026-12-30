@@ -209,7 +209,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 			return;
 		}
 
-		GameFlow.LoadSave(envelope.SaveGame);
+		GameFlow.LoadSave(envelope.SaveGame, saveId.Title);
 		Game.Audio.PlaySfx("音效.装备");
 		CompleteLoad($"已读取{saveId.Title}");
 	}

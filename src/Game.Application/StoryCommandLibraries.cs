@@ -145,6 +145,9 @@ internal sealed class StoryStateCommands
     [StoryCommand("quest_set")]
     public void QuestSet(string questId, string stageId) => _session.Quests.Select(questId, stageId);
 
+    [StoryCommand("quest_track")]
+    public void QuestTrack(string questId) => _session.Quests.TrackFromStory(questId);
+
     [StoryCommand("quest_clear")]
     public void QuestClear(string questId) => _session.Quests.Select(questId, null);
 

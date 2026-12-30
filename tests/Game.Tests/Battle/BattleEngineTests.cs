@@ -10,7 +10,7 @@ using Game.Core.Model.Skills;
 
 namespace Game.Tests;
 
-public sealed class BattleEngineTests
+public sealed partial class BattleEngineTests
 {
     [Fact]
     public void GetImpactPositions_ReturnsLegacyFaceSquare()
@@ -925,6 +925,38 @@ public sealed class BattleEngineTests
 
         Assert.Equal("second", Assert.IsType<LegendSkillInstance>(resolved).Id);
         Assert.Equal(0.37d, random.NextDouble());
+    }
+
+    [Fact]
+    public void LegendResolution_RequiredBuffConditionChecksCasterActiveBuffAndLevel()
+    {
+        var stanceBuff = new BuffDefinition { Id = "sword_intent", Name = "剑意", IsDebuff = false };
+        var definition = TestContentFactory.CreateExternalSkill("strike");
+        var hero = CreateUnit(
+            "hero",
+            team: 1,
+            new GridPosition(0, 0),
+            externalSkills: [new InitialExternalSkillEntryDefinition(definition, 1)]);
+        var baseSkill = hero.Character.GetExternalSkills().Single();
+        var legend = new LegendSkillDefinition(
+            "intent_burst",
+            "剑意爆发",
+            "strike",
+            1d,
+            [new RequiredBuffLegendConditionDefinition("sword_intent", Level: 2)],
+            []);
+        var resolver = new LegendSkillResolver();
+        var random = new SequenceRandomService([0d], fallback: 0d);
+
+        Assert.Same(baseSkill, resolver.Resolve([legend], baseSkill, random));
+        Assert.Same(baseSkill, resolver.Resolve([legend], baseSkill, random, hero));
+
+        hero.TryApplyBuff(new BattleBuffInstance(stanceBuff, level: 1, remainingTurns: 3, sourceUnitId: hero.Id, appliedAtActionSerial: 0));
+        Assert.Same(baseSkill, resolver.Resolve([legend], baseSkill, random, hero));
+
+        hero.TryApplyBuff(new BattleBuffInstance(stanceBuff, level: 2, remainingTurns: 3, sourceUnitId: hero.Id, appliedAtActionSerial: 1));
+        var triggered = resolver.Resolve([legend], baseSkill, random, hero);
+        Assert.Equal("intent_burst", Assert.IsType<LegendSkillInstance>(triggered).Id);
     }
 
     [Fact]

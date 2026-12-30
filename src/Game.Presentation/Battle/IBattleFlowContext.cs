@@ -8,16 +8,17 @@ public interface IBattleFlowContext
 {
 	BattleState State { get; }
 	BattleEngine Engine { get; }
-	bool IsAutoBattleEnabled { get; }
+	BattleAutomation Automation { get; }
+	bool IsAutoBattleEnabled => Automation.IsAutomated;
 	bool IsSurrenderRequested { get; }
 	int PlayerTeam { get; }
 	BattleUnit? ActingUnit { get; }
 	void RenderInteraction(BattleInteractionState interaction);
 	void CommitBattleStateToView(BattleInteractionState interaction);
 	void BeginActionPresentation(BattleInteractionState interaction);
-	void ToggleAutoBattle();
+	void SetAutomation(BattleAutomation automation);
 	void RequestSurrender();
-	BattleUnit AdvanceTimelineToNextAction();
+	Task<BattleUnit> AdvanceTimelineToNextActionAsync();
 	BattleTurnPlan DecideAutomatedTurn(BattleUnit actingUnit);
 	void AppendTurnLog(BattleUnit unit, bool isAutomated);
 	Task<bool> ExecuteMoveAsync(BattleUnit actingUnit, GridPosition destination);

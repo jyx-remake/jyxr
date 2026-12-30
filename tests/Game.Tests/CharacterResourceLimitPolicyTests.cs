@@ -9,6 +9,14 @@ namespace Game.Tests;
 public sealed class CharacterResourceLimitPolicyTests
 {
     [Fact]
+    public void ResourceLimitUsesCurrentRoundGrowth()
+    {
+        var config = new GameConfig { MaxHpMp = 100, MaxHpMpPerRound = 10, MaxHpMpPerRoundGrowth = 2 };
+        Assert.Equal(100, new CharacterResourceLimitPolicy(config, 1).GetMaxHpMp());
+        Assert.Equal(128, new CharacterResourceLimitPolicy(config, 3).GetMaxHpMp());
+    }
+
+    [Fact]
     public void GetMaxHpMp_AddsRoundBonus()
     {
         var config = new GameConfig

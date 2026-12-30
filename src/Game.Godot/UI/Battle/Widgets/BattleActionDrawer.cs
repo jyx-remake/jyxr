@@ -20,6 +20,7 @@ public partial class BattleActionDrawer : Control
 	private Vector2 _expandedFramePosition;
 	private Vector2 _collapsedFramePosition;
 	private bool _isExpanded = true;
+	internal float CollapsedFrameTopOffset => _collapsedFramePosition.Y;
 	public BaseButton MoveButton { get; private set; } = null!;
 	public BaseButton StatusButton { get; private set; } = null!;
 	public BaseButton ItemButton { get; private set; } = null!;

@@ -269,7 +269,7 @@ public partial class CharacterPanel : JyPanel
 		var experienceProgress = CharacterLevelProgression.GetDisplayProgress(
 			character.Level,
 			character.Experience,
-			Game.Config.MaxLevel);
+			Game.Config.MaxLevel, character.Growth.Character);
 		return $"{experienceProgress.CurrentExperience}/{experienceProgress.NextLevelExperience}";
 	}
 

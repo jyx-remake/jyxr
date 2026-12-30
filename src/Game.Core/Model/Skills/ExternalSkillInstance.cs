@@ -123,11 +123,7 @@ public sealed class ExternalSkillInstance(
 
     public int LevelUpExp => GetLevelUpExp(Level);
 
-    public int GetLevelUpExp(int currentLevel)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(currentLevel, 1);
-        return (int)((currentLevel / 4f) * ((float)Definition.Hard + 1f) / 4f * 15f * 8f);
-    }
+    public int GetLevelUpExp(int currentLevel) => Owner.Growth.Skill.Required(this, currentLevel);
 
     private ExternalSkillLevelDefinition? CurrentLevelOverride =>
         Definition.LevelOverrides.GetValueOrDefault(Level);

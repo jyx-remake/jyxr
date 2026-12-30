@@ -10,6 +10,8 @@ internal sealed class BattleSurrenderCoordinator(
 	private readonly CancellationTokenSource _cancellation = new();
 	private bool _isConfirming;
 
+	public bool IsConfirming => _isConfirming;
+
 	public void Request()
 	{
 		var flow = getFlow();

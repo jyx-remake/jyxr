@@ -8,6 +8,7 @@ public partial class BattleLegendOverlay : Control
 {
 	private static readonly Vector2 DesignSize = new(1920f, 1080f);
 	private static readonly StringName LegendIntroAnimationName = new("legend_intro");
+	private const double FadeOutSeconds = .22;
 
 	private Control _effectRoot = null!;
 	private Control _designRoot = null!;
@@ -48,7 +49,14 @@ public partial class BattleLegendOverlay : Control
 		_portrait.Texture = portrait;
 		_skillNameLabel.Text = skillCast.ResolvedSkillName;
 
-		var effectTask = PlayScreenEffectAsync(skillCast.ScreenEffectAnimationId);
+		var effect = string.IsNullOrWhiteSpace(skillCast.ScreenEffectAnimationId)
+			? null : AssetResolver.LoadSkillAnimation(skillCast.ScreenEffectAnimationId);
+		var effectLength = effect?.HasAnimation("default") == true ? effect.GetAnimation("default").Length : 0d;
+		var introLength = _legendAnimationPlayer.HasAnimation(LegendIntroAnimationName)
+			? _legendAnimationPlayer.GetAnimation(LegendIntroAnimationName).Length : 0d;
+		FadeAtEnd(_effectRoot, effectLength);
+		FadeAtEnd(GetNode<ColorRect>("%Dimmer"), Math.Max(introLength, effectLength));
+		var effectTask = _effectView.PlayAsync(effect);
 		var sceneAnimationTask = PlaySceneAnimationAsync();
 
 		await Task.WhenAll(sceneAnimationTask, effectTask);
@@ -87,14 +95,11 @@ public partial class BattleLegendOverlay : Control
 		await ToSignal(_legendAnimationPlayer, AnimationMixer.SignalName.AnimationFinished);
 	}
 
-	private async Task PlayScreenEffectAsync(string? animationId)
+	private void FadeAtEnd(CanvasItem layer, double length)
 	{
-		if (string.IsNullOrWhiteSpace(animationId))
-		{
-			return;
-		}
-
-		var animationLibrary = AssetResolver.LoadSkillAnimation(animationId);
-		await _effectView.PlayAsync(animationLibrary);
+		if (length <= 0) return;
+		var duration = Math.Min(FadeOutSeconds, length);
+		CreateTween().TweenProperty(layer, "modulate:a", 0f, duration)
+			.SetDelay(length - duration).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
 	}
 }

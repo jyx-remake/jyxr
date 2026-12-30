@@ -12,6 +12,7 @@ public sealed class Party
     private readonly OrderedDictionary<string, CharacterInstance> _members = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CharacterInstance> _followers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CharacterInstance> _reserves = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PartyPlacement> _departures = new(StringComparer.Ordinal);
 
     public IReadOnlyList<CharacterInstance> Members => [.. _members.Values];
 
@@ -30,6 +31,12 @@ public sealed class Party
     public bool ContainsFollower(string characterId) => _followers.ContainsKey(characterId);
 
     public bool ContainsReserve(string characterId) => _reserves.ContainsKey(characterId);
+
+    public bool WasMember(string characterId) =>
+        _departures.TryGetValue(characterId, out var placement) && placement == PartyPlacement.Member;
+
+    public bool WasFollower(string characterId) =>
+        _departures.TryGetValue(characterId, out var placement) && placement == PartyPlacement.Follower;
 
     public bool ContainsCharacter(string characterId) => TryGetCharacter(characterId, out _);
 
@@ -96,7 +103,11 @@ public sealed class Party
     public PartyRecord ToRecord() => new(
         Members.Select(member => member.Id).ToList(),
         Followers.Select(member => member.Id).ToList(),
-        Reserves.Select(member => member.Id).ToList());
+        Reserves.Select(member => member.Id).ToList())
+    {
+        DepartedMemberIds = _reserves.Keys.Where(WasMember).ToArray(),
+        DepartedFollowerIds = _reserves.Keys.Where(WasFollower).ToArray()
+    };
 
     public static Party FromRecord(PartyRecord record, IReadOnlyDictionary<string, CharacterInstance> characters)
     {
@@ -131,7 +142,15 @@ public sealed class Party
             party.AddReserve(character);
         }
 
+        foreach (var id in record.DepartedMemberIds) RestoreDeparture(id, PartyPlacement.Member);
+        foreach (var id in record.DepartedFollowerIds) RestoreDeparture(id, PartyPlacement.Follower);
         return party;
+
+        void RestoreDeparture(string id, PartyPlacement placement)
+        {
+            if (!party.ContainsReserve(id) || !party._departures.TryAdd(id, placement))
+                throw new InvalidOperationException($"Invalid party departure for '{id}'.");
+        }
     }
 
     private void AddCharacter(CharacterInstance character, PartyPlacement placement)
@@ -160,6 +179,10 @@ public sealed class Party
 
         GetPool(sourcePlacement).Remove(characterId);
         AddToPool(character, targetPlacement);
+        if (targetPlacement == PartyPlacement.Reserve)
+            _departures[characterId] = sourcePlacement;
+        else
+            _departures.Remove(characterId);
         return true;
     }
 

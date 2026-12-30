@@ -13,9 +13,9 @@ public static class EquipmentMapper
             affix.Resolve(contentRepository);
         }
 
-        return new EquipmentInstance(record.Id, definition, record.ExtraAffixes);
+        return new EquipmentInstance(record.Id, definition, record.ExtraAffixes) { InstanceData = record.InstanceData };
     }
 
     public static EquipmentRecord ToRecord(EquipmentInstance equipment) =>
-        new(equipment.Id, equipment.Definition.Id, equipment.ExtraAffixes);
+        new(equipment.Id, equipment.Definition.Id, equipment.ExtraAffixes) { InstanceData = equipment.InstanceData };
 }

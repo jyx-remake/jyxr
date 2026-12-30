@@ -22,11 +22,13 @@ public sealed record QuestEntry(
 {
     public string? MapId => Destination?.MapId;
     public string? LocationId => Destination?.LocationId;
-    public bool CanTrack => Status is QuestStatus.Active or QuestStatus.Available;
+    public bool InBook { get; init; } = true;
+    private bool HasDirections => Status is QuestStatus.Active or QuestStatus.Available;
+    public bool CanTrack => InBook && HasDirections;
 
     public IEnumerable<(QuestTarget Target, string Text)> Directions()
     {
-        if (!CanTrack) yield break;
+        if (!HasDirections) yield break;
         if (Objectives.Count == 0 && Destination is not null) yield return (Destination, Text);
         foreach (var objective in Objectives)
             if (!objective.Done && (objective.Destination ?? Destination) is { } target)
@@ -114,7 +116,8 @@ public sealed class QuestBook
         return new QuestEntry(definition.Id, stage.Id, category, status,
             stage.Title ?? definition.Title, stage.Description ?? definition.Description, stage.Text, stage.Clue,
             objectives, deadline, active ? QuestTarget.From(stage) : null,
-            active && _tracked.Contains(definition.Id), dueSoon, hints);
+            active && stage.InBook && _tracked.Contains(definition.Id), dueSoon, hints)
+            { InBook = stage.InBook };
     }
 
     internal QuestBookRecord? ToRecord() => _stages.Count == 0 && _tracked.Count == 0 ? null :

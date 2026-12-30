@@ -17,10 +17,10 @@ public partial class MapScreen
 		_largeMapView.GestureStarted += _locationTooltipLayer.Dismiss;
 	}
 
-	private void FillLargeMap(MapEnterResult result)
+	private void FillLargeMap(MapEnterResult result, bool markersPrepared)
 	{
 		_currentLargeMapResult = result;
-		_largeMapView.ShowMap(result);
+		_largeMapView.ShowMap(result, Background, markersPrepared);
 		ApplyLargeMapTimeLighting();
 	}
 

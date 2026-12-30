@@ -116,8 +116,9 @@ public partial class ModLauncherPanel : Control
 
 	private void RefreshActions()
 	{
-		_startLoadoutButton.Disabled = _showcasePage.ResolvedLoadout is null || _isBusy;
-		_importModButton.Disabled = _isBusy || !HasStoragePermission;
+		var restart = GameRuntimeBootstrap.RequiresLauncherRestart;
+		_startLoadoutButton.Disabled = _isBusy || (!restart && _showcasePage.ResolvedLoadout is null);
+		_importModButton.Disabled = restart || _isBusy || !HasStoragePermission;
 	}
 
 	private void SetBusy(bool busy, string? title = null)
@@ -200,10 +201,14 @@ public partial class ModLauncherPanel : Control
 
 	private async void OnStartPressed()
 	{
-		if (_isBusy || _showcasePage.ResolvedLoadout is not { } loadout)
+		if (_isBusy) return;
+		if (GameRuntimeBootstrap.RequiresLauncherRestart)
 		{
+			SetBusy(true, "正在返回启动器…");
+			GameRuntimeBootstrap.ReturnToLauncher(GetTree());
 			return;
 		}
+		if (_showcasePage.ResolvedLoadout is not { } loadout) return;
 
 		SetBusy(true, $"正在加载《{loadout.PrimaryMod.Manifest.Name.Trim()}》与 {loadout.AddonMods.Count} 个扩展");
 
@@ -219,7 +224,13 @@ public partial class ModLauncherPanel : Control
 			if (CanUpdatePanel)
 			{
 				SetBusy(false);
-				_showcasePage.ShowLoadError(FormatLoadError(exception));
+				var message = FormatLoadError(exception);
+				if (GameRuntimeBootstrap.RequiresLauncherRestart)
+				{
+					_startLoadoutButton.Text = "重启";
+					message += "\n请点击“重启”清除已挂载的资源后再试。";
+				}
+				_showcasePage.ShowLoadError(message);
 			}
 		}
 	}

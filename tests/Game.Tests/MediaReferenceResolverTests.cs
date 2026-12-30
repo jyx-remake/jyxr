@@ -107,11 +107,10 @@ public sealed class MediaReferenceResolverTests
         Assert.Throws<InvalidOperationException>(() => new JsonContentLoader().LoadFromPackage(package));
     }
 
-    [Fact]
+    [BaseModFact]
     public void JsonLoader_LoadsRealBaseModWithUnifiedMediaReferences()
     {
-        var repositoryRoot = FindRepositoryRoot();
-        var modDirectory = Path.Combine(repositoryRoot, "mods", "jyxr-base");
+        var modDirectory = BaseModFixture.DirectoryPath;
 
         var loaded = new JsonContentLoader().LoadModContent(
         [
@@ -121,21 +120,5 @@ public sealed class MediaReferenceResolverTests
         Assert.NotEmpty(loaded.Repository.Battles);
         Assert.All(loaded.Repository.Battles.Values,
             battle => Assert.StartsWith("battle_bg/", battle.Background, StringComparison.Ordinal));
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "engine-free-rpg.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not locate the repository root.");
     }
 }

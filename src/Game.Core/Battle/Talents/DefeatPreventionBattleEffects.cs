@@ -105,7 +105,7 @@ public sealed class EndlessFightingSpiritBattleEffectHandler
 
         context.Unit.RestoreHp(context.Unit.MaxHp);
         context.Unit.RestoreMp(context.Unit.MaxMp);
-        context.Unit.SetRage(BattleUnit.MaxRage);
+        context.Unit.SetRage(context.Unit.RageLimit);
         context.Unit.RecordAbilityUsage(parameters.AbilityId);
         SurviveAtOneHpBattleEffectHandler.Complete(
             context,

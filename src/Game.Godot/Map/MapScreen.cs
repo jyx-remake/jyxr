@@ -1,6 +1,7 @@
 using Game.Application;
 using Game.Godot.UI;
 using Game.Core.Definitions;
+using Game.Core.Story;
 using Game.Godot.Resources;
 using Godot;
 
@@ -8,7 +9,6 @@ namespace Game.Godot.Map;
 
 public partial class MapScreen : Control
 {
-	private MapEnterResult? _pendingInitialResult;
 	private bool _isHandlingInteraction;
 
 	[Export]
@@ -26,6 +26,8 @@ public partial class MapScreen : Control
 	private RichTextLabel _mapDescriptionLabel = null!;
 	private IDisposable? _clockChangedSubscription;
 	private IDisposable? _questSubscription;
+	private IDisposable? _fieldSubscription;
+	private MapEnterResult? _displayed;
 	private bool _isStoryPresentationActive;
 
 	public override void _Ready()
@@ -45,19 +47,27 @@ public partial class MapScreen : Control
 		_clockChangedSubscription = Game.Session.Events.Subscribe<ClockChangedEvent>(OnClockChanged);
 		_questSubscription = Game.Session.Events.Subscribe<QuestBookChangedEvent>(_ =>
 		{
-			// Reuse the chosen events. Resolving locations again would reroll chance().
+			RefreshConditionalLocations();
 			foreach (var button in _mapEntityList.GetChildren().OfType<MapEntityButton>())
 				button.RefreshQuestMarker();
 			_largeMapView.RefreshQuestMarkers();
 		});
 		_smallMapLocationScroll.ScrollStarted += _locationTooltipLayer.Dismiss;
+		_fieldSubscription = Game.Session.Events.Subscribe<ModFieldsChangedEvent>(_ => RefreshConditionalLocations());
+	}
 
-		if (_pendingInitialResult is not null)
+	private void RefreshConditionalLocations()
+	{
+		if (_displayed is not { } current || _isHandlingInteraction) return;
+		var session = Game.Session;
+		var state = session.State;
+		Callable.From(() =>
 		{
-			Game.Audio.PlayBgm(_pendingInitialResult.Map.Musics);
-			Apply(_pendingInitialResult);
-			_pendingInitialResult = null;
-		}
+			if (!IsInstanceValid(this) || !IsInsideTree() || !ReferenceEquals(current, _displayed) ||
+				!ReferenceEquals(session, Game.Session) || !ReferenceEquals(state, session.State)) return;
+			var next = session.MapService.RefreshFieldLocations(current);
+			if (!ReferenceEquals(next, current)) Apply(next);
+		}).CallDeferred();
 	}
 
 	public override void _ExitTree()
@@ -65,7 +75,9 @@ public partial class MapScreen : Control
 		_locationTooltipLayer.Dismiss();
 		_clockChangedSubscription?.Dispose();
 		_questSubscription?.Dispose();
+		_fieldSubscription?.Dispose();
 		_questSubscription = null;
+		_fieldSubscription = null;
 		_clockChangedSubscription = null;
 	}
 
@@ -89,31 +101,54 @@ public partial class MapScreen : Control
 		ApplyStoryPresentationVisibility();
 	}
 
-	public void Initialize(MapEnterResult result)
+	internal string? MapId => _displayed?.Map.Id;
+	internal Texture2D? Background { get; private set; }
+
+	internal async Task InitializeAsync(MapEnterResult result, Texture2D? background, Func<bool> current)
 	{
-		ArgumentNullException.ThrowIfNull(result);
-		_pendingInitialResult = result;
+		Background = background;
+		var large = result.Map.Kind == MapKind.Large;
+		if (large)
+		{
+			// Marker nodes must enter the tree on the main thread. Keep the new
+			// screen hidden while spreading that work across frames.
+			const ulong budgetUsec = 10000;
+			var tree = GetTree();
+			var start = Time.GetTicksUsec();
+			foreach (var location in result.Locations)
+			{
+				if (Time.GetTicksUsec() - start >= budgetUsec)
+				{
+					await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+					if (!current() || !IsInstanceValid(this) || !IsInsideTree())
+						throw new OperationCanceledException();
+					start = Time.GetTicksUsec();
+				}
+				_largeMapView.AddMarker(location);
+			}
+		}
+		Game.Audio.PlayBgm(result.Map.Musics);
+		Apply(result, markersPrepared: large);
 	}
 
 	public bool IsHandlingInteraction => _isHandlingInteraction;
 
 	public void Refresh(MapEnterResult result) => Apply(result);
 
-	private void Apply(MapEnterResult result)
+	private void Apply(MapEnterResult result, bool markersPrepared = false)
 	{
+		_displayed = result;
 		_locationTooltipLayer.Dismiss();
 		_mapDescriptionLabel.Text = result.Map.Description ?? "";
 
 		if (result.Map.Kind == MapKind.Large)
 		{
-			World.Instance.SetBackground(result.Map.Picture);
 			_mapBigTab.Show();
 			_mapSmallTab.Hide();
-			FillLargeMap(result);
+			FillLargeMap(result, markersPrepared);
 		}
 		else
 		{
-			World.Instance.SetBackground(result.Map.Picture);
 			_mapBigTab.Hide();
 			_mapSmallTab.Show();
 			FillSmallMap(result);
@@ -124,7 +159,7 @@ public partial class MapScreen : Control
 
 	private void FillSmallMap(MapEnterResult result)
 	{
-		SetSmallMapBackground(result.Map.Picture);
+		SetSmallMapBackground(Background);
 		ClearChildren(_mapEntityList);
 
 		foreach (var location in result.Locations)
@@ -198,6 +233,8 @@ public partial class MapScreen : Control
 		}
 
 		using var interaction = result;
+		if (result.Movement is not null && StorySceneHint.FromCommand(result.Command) is { } destination)
+			_ = AssetResolver.PrefetchSceneAsync(destination);
 		await PlayLargeMapInteractionMovementAsync(result.Movement);
 		if (!ReferenceEquals(session, Game.Session))
 		{
@@ -207,9 +244,8 @@ public partial class MapScreen : Control
 		await session.MapService.ExecuteInteractionAsync(result);
 	}
 
-	private void SetSmallMapBackground(string? resourceId)
+	private void SetSmallMapBackground(Texture2D? texture)
 	{
-		var texture = AssetResolver.LoadTexture(resourceId);
 		_smallMapBackground.Texture = texture;
 		_smallMapBackground.Visible = texture is not null && !_isStoryPresentationActive;
 

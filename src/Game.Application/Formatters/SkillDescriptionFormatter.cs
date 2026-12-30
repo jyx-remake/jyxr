@@ -407,8 +407,17 @@ public static class SkillDescriptionFormatter
                 $"需要特殊技能「{ResolveSpecialSkillName(specialSkill.TargetId, contentRepository)}」",
             RequiredTalentLegendConditionDefinition talent =>
                 $"需要天赋「{ResolveTalentName(talent.TargetId, contentRepository)}」",
+            RequiredBuffLegendConditionDefinition buff =>
+                buff.Level > 1
+                    ? $"需要状态「{ResolveBuffConditionName(buff.TargetId, contentRepository)}」达到{buff.Level}级"
+                    : $"需要状态「{ResolveBuffConditionName(buff.TargetId, contentRepository)}」",
             _ => throw new NotSupportedException($"Unsupported legend condition type '{condition.GetType().Name}'.")
         };
+
+    private static string ResolveBuffConditionName(string id, IContentRepository contentRepository)
+        => contentRepository.TryGetBuff(id, out var buff)
+            ? buff.Name
+            : id;
 
     private static string ResolveExternalSkillName(string id, IContentRepository contentRepository)
         => contentRepository.TryGetExternalSkill(id, out var skill)

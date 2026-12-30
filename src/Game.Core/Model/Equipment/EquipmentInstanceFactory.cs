@@ -22,10 +22,13 @@ public sealed class EquipmentInstanceFactory
 
     public EquipmentInstance Create(
         EquipmentDefinition definition,
-        IReadOnlyList<AffixDefinition>? extraAffixes = null)
+        IReadOnlyList<AffixDefinition>? extraAffixes = null) => Create(definition, extraAffixes, null);
+
+    public EquipmentInstance Create(EquipmentDefinition definition,
+        IReadOnlyList<AffixDefinition>? extraAffixes, string? instanceData)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return new EquipmentInstance(NextId(definition), definition, extraAffixes);
+        return new EquipmentInstance(NextId(definition), definition, extraAffixes) { InstanceData = instanceData };
     }
 
     public EquipmentInstanceFactoryRecord ToRecord() => new(_nextNumber);

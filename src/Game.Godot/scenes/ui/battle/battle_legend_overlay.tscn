@@ -24,7 +24,7 @@ tracks/0/keys = {
 "times": PackedFloat32Array(0, 0.4, 1.2),
 "transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [Vector2(3, 3), Vector2(1, 1), Vector2(1.2, 1.2)]
+"values": [Vector2(3, 3), Vector2(1, 1), Vector2(1, 1)]
 }
 tracks/1/type = "value"
 tracks/1/imported = false
@@ -33,10 +33,10 @@ tracks/1/path = NodePath("DesignRoot/Portrait:scale")
 tracks/1/interp = 1
 tracks/1/loop_wrap = true
 tracks/1/keys = {
-"times": PackedFloat32Array(0, 0.45, 0.85, 1.2),
-"transitions": PackedFloat32Array(1, 1, 1, 1),
+"times": PackedFloat32Array(0, 0.45, 1.2),
+"transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [Vector2(4.8, 4.8), Vector2(1.55, 1.52), Vector2(1.85, 1.9), Vector2(2.45, 3)]
+"values": [Vector2(4.8, 4.8), Vector2(1.55, 1.52), Vector2(1.55, 1.52)]
 }
 tracks/2/type = "value"
 tracks/2/imported = false
@@ -79,6 +79,7 @@ mouse_filter = 2
 script = ExtResource("1_script")
 
 [node name="Dimmer" type="ColorRect" parent="." unique_id=100000001]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

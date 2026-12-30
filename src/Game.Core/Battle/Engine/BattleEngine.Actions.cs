@@ -41,6 +41,12 @@ public sealed partial class BattleEngine
                 command.Messages);
         }
 
+        BattleUnit? required = null;
+        if (state.TargetPolicy != null && !BattleSkillTargeting.LegalTargets(state, unit, skill, unit.Position,
+            BattleSkillTargeting.ResolveEffectiveCastSize(unit, skill),
+            BattleSkillTargeting.ResolveEffectiveImpactSize(unit, skill), out required).Contains(target))
+            return BattleCommandResult<BattleActionResult>.Failed(BattleCommandFailureReason.TargetOutOfCastRange, command.Messages);
+
         var mpCost = ResolveSkillMpCostExecute(state, unit, skill);
         if (unit.Mp < mpCost)
         {
@@ -49,9 +55,13 @@ public sealed partial class BattleEngine
                 command.Messages);
         }
 
-        var resolvedSkill = _legendSkillResolver.Resolve(_legendSkillsProvider(skill.Id), skill, _random);
+        var resolvedSkill = _legendSkillResolver.Resolve(_legendSkillsProvider(skill.Id), skill, _random, unit);
         var resolvedSpecialSkill = resolvedSkill as SpecialSkillInstance;
-        var skillCastInfo = BattleSkillCastInfo.Create(skill, resolvedSkill);
+        var skillCastInfo = BattleSkillCastInfo.Create(skill, resolvedSkill) with
+        {
+            SourcePosition = unit.Position,
+            TargetPosition = target
+        };
 
         if (unit.Rage < resolvedSkill.RageCost)
         {
@@ -77,6 +87,7 @@ public sealed partial class BattleEngine
 
         TriggerHooks(state, HookTiming.BeforeSkillCast, unit, context =>
         {
+            context.Aim = target;
             context.Source = unit;
             context.Skill = resolvedSkill;
         });
@@ -92,9 +103,11 @@ public sealed partial class BattleEngine
         UpdateFacingByTarget(unit, target);
 
         var impactedPositions = ResolveImpactPositions(unit.Position, target, resolvedSkill.ImpactType, impactSize)
-            .Where(state.Grid.Contains)
+            .Where(state.Grid.IsWalkable)
             .ToHashSet();
         var targets = BattleSkillTargeting.ResolveEffectiveTargets(state, unit, resolvedSkill, impactedPositions);
+
+        if (required != null && targets.Contains(required)) state.TargetPolicy!.TargetCommitted(state, required);
 
         var battleEvent = new BattleFact(
             BattleFactKind.SkillCast,
@@ -106,9 +119,12 @@ public sealed partial class BattleEngine
             state,
             unit,
             targets,
+            target,
             BattleSkillExecutionPlanFactory.Create(resolvedSkill));
         TriggerHooks(state, HookTiming.AfterSkillCast, unit, context =>
         {
+            context.Aim = target;
+            context.CastTargets = targets;
             context.Source = unit;
             context.Skill = resolvedSkill;
         });

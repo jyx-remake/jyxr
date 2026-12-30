@@ -69,9 +69,13 @@ public sealed class LocalSaveStore
 			throw new InvalidOperationException("无悔周目只允许自动存档。");
 		}
 
-		var absolutePath = SaveSnapshot(saveId, Game.SaveGameService.CreateSave());
+		var absolutePath = ResolveSavePath(saveId);
+		var write = PrepareWrite(saveId, absolutePath, Game.SaveGameService.CreateSave());
+		write();
+		Game.Logger.Info($"Saved {GetLogName(saveId)} to '{absolutePath}'.");
 		if (saveId.Kind is LocalSaveKind.Quick or LocalSaveKind.Manual)
 		{
+			Game.SaveGameService.RecordSlot(saveId.Title);
 			Game.ProfileService.AddSaves();
 		}
 
@@ -81,16 +85,9 @@ public sealed class LocalSaveStore
 	private static bool CanWriteCurrentSession(LocalSaveId saveId) =>
 		!Game.State.Adventure.NoRegret || saveId.Kind == LocalSaveKind.Auto;
 
-	public string SaveAutoSave(AutoSaveRequestedEvent request)
-	{
-		if (!Game.Session.Execution.IsCurrentCheckpoint(request))
-		{
-			throw new InvalidOperationException("自动存档检查点已失效。");
-		}
-		return SaveSnapshot(LocalSaveId.Auto, request.Save);
-	}
+	internal Action PrepareAutoSave(SaveGame save) => PrepareWrite(LocalSaveId.Auto, StoragePaths.AutoSavePath, save);
 
-	private string SaveSnapshot(LocalSaveId saveId, SaveGame save)
+	private static Action PrepareWrite(LocalSaveId saveId, string absolutePath, SaveGame save)
 	{
 		var envelope = new LocalSaveEnvelope(
 			LocalSaveEnvelope.CurrentVersion,
@@ -98,18 +95,8 @@ public sealed class LocalSaveStore
 			DateTimeOffset.UtcNow,
 			Game.ActiveModLoadout.CreateVersionReferences());
 
-		var absolutePath = ResolveSavePath(saveId);
-		var directoryPath = Path.GetDirectoryName(absolutePath);
-		if (string.IsNullOrWhiteSpace(directoryPath))
-		{
-			throw new InvalidOperationException($"Invalid save path: {absolutePath}");
-		}
-
-		Directory.CreateDirectory(directoryPath);
-		var json = JsonSerializer.Serialize(envelope, GameJson.Default);
-		AtomicTextFile.Write(absolutePath, json, saveId.Kind == LocalSaveKind.Auto ? absolutePath + ".bak" : null);
-		Game.Logger.Info($"Saved {GetLogName(saveId)} to '{absolutePath}'.");
-		return absolutePath;
+		var backupPath = saveId.Kind == LocalSaveKind.Auto ? absolutePath + ".bak" : null;
+		return () => AtomicTextFile.Write(absolutePath, JsonSerializer.Serialize(envelope, GameJson.Default), backupPath);
 	}
 
 	public bool TryLoad(LocalSaveId saveId, out LocalSaveEnvelope? envelope, out LocalSaveReadFailureReason failureReason)
@@ -193,13 +180,18 @@ public sealed class LocalSaveStore
 		}
 	}
 
-	private string ResolveSavePath(LocalSaveId saveId) => saveId.Kind switch
+	private string ResolveSavePath(LocalSaveId saveId)
 	{
-		LocalSaveKind.Auto => StoragePaths.AutoSavePath,
-		LocalSaveKind.Quick => StoragePaths.QuickSavePath,
-		LocalSaveKind.Manual => StoragePaths.GetSaveSlotPath(saveId.SlotIndex),
-		_ => throw new ArgumentOutOfRangeException(nameof(saveId), saveId, "Unsupported save kind."),
-	};
+		if (saveId.Kind == LocalSaveKind.Auto && _storagePaths is null)
+			World.Instance.AutoSave.Flush();
+		return saveId.Kind switch
+		{
+			LocalSaveKind.Auto => StoragePaths.AutoSavePath,
+			LocalSaveKind.Quick => StoragePaths.QuickSavePath,
+			LocalSaveKind.Manual => StoragePaths.GetSaveSlotPath(saveId.SlotIndex),
+			_ => throw new ArgumentOutOfRangeException(nameof(saveId), saveId, "Unsupported save kind."),
+		};
+	}
 
 	private static string GetLogName(LocalSaveId saveId) => saveId.Kind switch
 	{

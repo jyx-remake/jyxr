@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Reference Include="Game.Application" HintPath="../lib/Game.Application.dll" Private="false" />
+    <Reference Include="Game.Core" HintPath="../lib/Game.Core.dll" Private="false" />
+    <Reference Include="Game.Expressions" HintPath="../lib/Game.Expressions.dll" Private="false" />
+    <Reference Include="Game.Presentation" HintPath="../lib/Game.Presentation.dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -6,7 +6,7 @@ namespace Game.Application;
 
 public sealed class SessionFlowService
 {
-    private const int NextRoundInitialSilver = 100;
+    private readonly RoundStartRule _startRound = ProgressionRules.StartRound;
 
     private readonly GameSession _session;
     private readonly NewGameStateFactory _newGameStateFactory;
@@ -15,6 +15,7 @@ public sealed class SessionFlowService
     {
         ArgumentNullException.ThrowIfNull(session);
         _session = session;
+        if (session.RuntimeServices.TryGet<RoundStartRule>(out var rule)) _startRound = rule;
         _newGameStateFactory = new NewGameStateFactory(
             session.ContentRepository,
             session.Config,
@@ -35,12 +36,12 @@ public sealed class SessionFlowService
 
     public void RestartCurrentRound()
     {
-        StartRound(State.Adventure.Round);
+        StartRound(restart: true);
     }
 
     public void StartNextRound()
     {
-        StartRound(checked(State.Adventure.Round + 1));
+        StartRound(restart: false);
     }
 
     public async ValueTask<StoryCommandResult> EndAsync(
@@ -73,16 +74,20 @@ public sealed class SessionFlowService
         return StoryCommandResult.End(_session.Execution.GetOutcome(state));
     }
 
-    private void StartRound(int round)
+    private void StartRound(bool restart)
     {
+        var plan = _startRound(State.Adventure.Round, restart);
+        int round = plan.Round;
+        if (round < 1 || plan.Silver < 0 || (restart && round != State.Adventure.Round))
+            throw new InvalidOperationException("Invalid round start plan.");
         _session.PlayTimeService.Checkpoint();
-        var lastTrialCount = State.SpecialBattle.TrialCompletedCharacterIds.Count;
-        var carriedChest = State.Chest.Clone(ContentRepository);
+        var lastTrialCount = plan.CarryTrialCount ? State.SpecialBattle.TrialCompletedCharacterIds.Count : 0;
+        var carriedChest = plan.CarryChest ? State.Chest.Clone(ContentRepository) : new ChestState();
         var nextState = _newGameStateFactory.Create(
             Config.InitialPartyCharacterIds,
             round,
             carriedChest);
-        nextState.Currency.AddSilver(NextRoundInitialSilver);
+        if (plan.Silver > 0) nextState.Currency.AddSilver(plan.Silver);
         nextState.SetPlayTimeSeconds(State.PlayTimeSeconds);
         nextState.Story.SetVariable("last_trial_count", ExpressionValue.FromNumber(lastTrialCount));
 

@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\Game.Presentation\Game.Presentation.csproj" />
     <ProjectReference Include="..\..\src\Game.StoryDsl\Game.StoryDsl.csproj" />
     <ProjectReference Include="..\..\tools\StoryXmlConverter\StoryXmlConverter.csproj" />
+    <ProjectReference Include="..\TestModPlugin\TestModPlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

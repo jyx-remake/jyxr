@@ -19,6 +19,8 @@ public sealed partial class JsonContentLoader
                 Ensure(stage is not null && !string.IsNullOrWhiteSpace(stage.Id) && ids.Add(stage.Id),
                     $"{owner} has a missing or duplicate stage id '{stage?.Id}'.");
                 var at = $"{owner} stage '{stage!.Id}'";
+                Ensure(stage.InBook || stage.Status == QuestStatus.Available,
+                    $"{at} can only set inBook to false for an available stage.");
                 Ensure(!string.IsNullOrWhiteSpace(stage.Text) && Enum.IsDefined(stage.Status) &&
                     (stage.Category is null || Enum.IsDefined(stage.Category.Value)) &&
                     (stage.Title is null || !string.IsNullOrWhiteSpace(stage.Title)), $"{at} has invalid text, category or status.");
@@ -90,6 +92,9 @@ public sealed partial class JsonContentLoader
                 {
                     "story_completed" or "should_finish" or "last_story_is" or "follow_story" => repo.StorySegments.ContainsKey(id),
                     "item_count" => repo.Items.ContainsKey(id),
+                    "purchased_count" => repo.Shops.TryGetValue(id, out var shop) &&
+                        call.Arguments.Count == 2 && (!TryGetLiteralString(call.Arguments[1], out var product) ||
+                        shop.Products.Any(p => p.Id == product)),
                     "map_event_completed" => repo.Maps.TryGetValue(id, out var map) &&
                         (call.Arguments.Count != 3 || !TryGetLiteralString(call.Arguments[1], out var loc) ||
                          !TryGetLiteralString(call.Arguments[2], out var evt) ||
@@ -114,7 +119,7 @@ public sealed partial class JsonContentLoader
     private static void ValidateQuestCommand(InMemoryContentRepository repo, ParsedCall action, string owner)
     {
         var call = action.Root;
-        if (call.Name is not ("quest_set" or "quest_clear")) return;
+        if (call.Name is not ("quest_set" or "quest_clear" or "quest_track")) return;
         var count = call.Name == "quest_set" ? 2 : 1;
         Ensure(call.Arguments.Count == count, $"{owner} '{call.Name}' expects {count} arguments.");
         if (!TryGetLiteralString(call.Arguments[0], out var id)) return;

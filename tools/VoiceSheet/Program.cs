@@ -16,7 +16,7 @@ var project = ProjectDataRoot.FromPath(Directory.GetCurrentDirectory());
 var mods = args.Select(path => ModRegistry.LoadMod(project, path)).ToArray();
 var loadout = new ModLoadoutResolver(mods).Resolve(mods[0].ModId, mods.Skip(1).Select(m => m.ModId).ToArray());
 var inputs = loadout.ModsInLoadOrder.Select(m => new ModContentInput(m.ModId, m.ModDirectoryPath,
-    m == loadout.PrimaryMod)).ToArray();
+    m == loadout.PrimaryMod, loadout.GetContentDependencies(m))).ToArray();
 var content = new JsonContentLoader().LoadModContent(inputs);
 var voices = content.Config.Voices;
 var lines = new Dictionary<string, (string Speaker, string Text, List<string> Segments, List<int> Positions)>(StringComparer.Ordinal);

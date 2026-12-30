@@ -10,13 +10,11 @@ internal sealed class BattleGrowthResolver(
     Func<CharacterInstance, int> characterMaxLevelResolver,
     Func<BattleUnit, bool> eligibilityResolver)
 {
-    private const int SkillCastCharacterExperience = 3;
-
     public void ApplySkillUseGrowth(BattleState state, BattleUnit unit, SkillInstance usedSkill)
     {
         if (!eligibilityResolver(unit)) return;
 
-        var experience = SkillExperienceProgression.CalculateBattleUseExperience(unit.Character);
+        var experience = unit.Character.Growth.Skill.CastExperience(unit.Character);
         var progressedSkills = new HashSet<SkillInstance>(ReferenceEqualityComparer.Instance);
         ApplySkillExperience(state, unit, usedSkill, experience, progressedSkills);
 
@@ -61,7 +59,7 @@ internal sealed class BattleGrowthResolver(
     {
         var change = CharacterExperienceProgression.TryAddExperience(
             unit.Character,
-            SkillCastCharacterExperience,
+            unit.Character.Growth.Character.CastExperience(unit.Character),
             characterMaxLevelResolver(unit.Character),
             () => characterGrowTemplateResolver(unit.Character));
         if (!change.LeveledUp) return;

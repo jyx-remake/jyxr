@@ -34,6 +34,7 @@ internal sealed class BattleBuffResolver(
             return false;
         }
 
+        duration = (int)source.Adjust(BattleRuleValue.BuffDuration, duration, 10_000, target, definition.Id, min: 1);
         var instance = new BattleBuffInstance(definition, level, duration, source.Id, state.ActionSerial);
         var hookContext = triggerHooks(state, HookTiming.BeforeBuffApplied, source, context =>
         {

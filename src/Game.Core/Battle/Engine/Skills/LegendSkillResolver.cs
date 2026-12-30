@@ -13,7 +13,8 @@ public sealed class LegendSkillResolver
     public SkillInstance Resolve(
         IReadOnlyList<LegendSkillDefinition> definitions,
         SkillInstance baseSkill,
-        IRandomService random)
+        IRandomService random,
+        BattleUnit? caster = null)
     {
         ArgumentNullException.ThrowIfNull(definitions);
         ArgumentNullException.ThrowIfNull(baseSkill);
@@ -21,12 +22,15 @@ public sealed class LegendSkillResolver
 
         foreach (var definition in definitions)
         {
-            if (!CanTrigger(definition, baseSkill))
+            if (!CanTrigger(definition, baseSkill, caster))
             {
                 continue;
             }
 
             var triggerChance = ResolveTriggerChance(definition, baseSkill.Owner);
+            if (caster != null)
+                triggerChance = caster.Adjust(BattleRuleValue.LegendChance, triggerChance, 1d,
+                    contentId: definition.Id, skill: baseSkill);
             if (!Probability.RollChance(random, triggerChance))
             {
                 continue;
@@ -38,7 +42,7 @@ public sealed class LegendSkillResolver
         return baseSkill;
     }
 
-    private static bool CanTrigger(LegendSkillDefinition definition, SkillInstance baseSkill)
+    private static bool CanTrigger(LegendSkillDefinition definition, SkillInstance baseSkill, BattleUnit? caster)
     {
         if (!string.Equals(definition.StartSkill, baseSkill.Id, StringComparison.Ordinal))
         {
@@ -50,7 +54,7 @@ public sealed class LegendSkillResolver
             return false;
         }
 
-        return definition.Conditions.All(condition => IsConditionSatisfied(baseSkill.Owner, condition));
+        return definition.Conditions.All(condition => IsConditionSatisfied(baseSkill.Owner, caster, condition));
     }
 
     private static double ResolveTriggerChance(LegendSkillDefinition definition, CharacterInstance owner)
@@ -66,7 +70,10 @@ public sealed class LegendSkillResolver
         return Math.Clamp(chance, 0d, 1d);
     }
 
-    private static bool IsConditionSatisfied(CharacterInstance owner, LegendSkillConditionDefinition condition) =>
+    private static bool IsConditionSatisfied(
+        CharacterInstance owner,
+        BattleUnit? caster,
+        LegendSkillConditionDefinition condition) =>
         condition switch
         {
             RequiredExternalSkillLevelLegendConditionDefinition externalSkill =>
@@ -82,6 +89,9 @@ public sealed class LegendSkillResolver
                     string.Equals(skill.Id, specialSkill.TargetId, StringComparison.Ordinal)),
             RequiredTalentLegendConditionDefinition talent =>
                 owner.HasEffectiveTalent(talent.TargetId),
+            RequiredBuffLegendConditionDefinition buff =>
+                caster?.TryGetBuff(buff.TargetId) is { } activeBuff &&
+                activeBuff.Level >= buff.Level,
             _ => throw new NotSupportedException($"Unsupported legend skill condition '{condition.GetType().Name}'.")
         };
 }

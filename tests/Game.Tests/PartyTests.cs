@@ -6,6 +6,27 @@ namespace Game.Tests;
 public sealed class PartyTests
 {
     [Fact]
+    public void DeparturesRetainPlacementAndExcludeNeverActiveReserves()
+    {
+        var definition = TestContentFactory.CreateCharacterDefinition("hero");
+        var roster = new[] { "member", "follower", "named" }
+            .ToDictionary(id => id, id => TestContentFactory.CreateCharacterInstance(id, definition));
+        var party = new Party();
+        party.AddMember(roster["member"]);
+        party.AddFollower(roster["follower"]);
+        party.AddReserve(roster["named"]);
+        party.MoveToReserves("member");
+        party.MoveToReserves("follower");
+        var restored = Party.FromRecord(party.ToRecord(), roster);
+        Assert.True(restored.WasMember("member"));
+        Assert.True(restored.WasFollower("follower"));
+        Assert.False(restored.WasMember("named"));
+        Assert.False(restored.WasFollower("named"));
+        restored.MoveToFollowers("member");
+        Assert.False(restored.WasMember("member"));
+    }
+
+    [Fact]
     public void Party_AddsMembersInOrderAndResolvesByCharacterId()
     {
         var definition = TestContentFactory.CreateCharacterDefinition("hero");

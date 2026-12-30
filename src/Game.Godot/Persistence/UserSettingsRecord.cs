@@ -25,6 +25,8 @@ public sealed record UserSettingsRecord(
 	public int SfxVolume { get; init; } = 100;
 	public int VoiceVolume { get; init; } = 100;
 
+	public bool AutoContinuous { get; init; }
+	public bool ContinuousLegendEffects { get; init; } = true;
 	public bool HideBattleHudDuringAutomatedTurns { get; init; } = true;
 
 	public static UserSettingsRecord Default { get; } = new(

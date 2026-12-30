@@ -12,6 +12,33 @@ public interface IBattleVoiceDirector
     void React(BattleUnit unit, bool defeated);
 }
 
+public sealed record BattleVoiceDirectorCreationContext(
+    GameConfig Config,
+    Func<string, BattleVoicePriority, bool> Play,
+    Func<long> Milliseconds,
+    Random Random,
+    Func<string, bool>? ClipAvailable = null,
+    IModFieldReader? ModFields = null);
+
+public interface IBattleVoiceDirectorFactory
+{
+    IBattleVoiceDirector Create(BattleVoiceDirectorCreationContext context);
+}
+
+public sealed class DefaultBattleVoiceDirectorFactory : IBattleVoiceDirectorFactory
+{
+    public IBattleVoiceDirector Create(BattleVoiceDirectorCreationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return new BattleVoiceDirector(
+            context.Config,
+            context.Play,
+            context.Milliseconds,
+            context.Random,
+            context.ClipAvailable);
+    }
+}
+
 /// <summary>One per battle. Uses wall time and presentation randomness, independent of combat simulation.</summary>
 public sealed class BattleVoiceDirector(
     GameConfig config,

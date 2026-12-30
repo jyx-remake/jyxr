@@ -5,10 +5,29 @@ namespace Game.Core.Battle;
 
 public sealed class BattleEffectProjectionResolver(BattleState state)
 {
-    public AffixProjection GetEffectiveProjection(BattleUnit unit) => AffixProjectionCombiner.Combine(
-        unit.Character.Projection.Affixes,
-        unit.GetLocalBattleProjection(),
-        state.ScopedEffects.ResolveProjection(state, unit));
+    private readonly Dictionary<BattleUnit, ProjectionSnapshot> _snapshots = [];
+
+    public AffixProjection GetEffectiveProjection(BattleUnit unit)
+    {
+        var character = unit.Character.Projection.Affixes;
+        var local = unit.GetLocalBattleProjection();
+        // Character and buff changes replace their projections. Movement and defeat can
+        // change scope independently, so check the actual providers on every read.
+        if (!_snapshots.TryGetValue(unit, out var snapshot) ||
+            snapshot.Character != character || snapshot.Local != local ||
+            !state.ScopedEffects.Matches(unit, snapshot.Active))
+        {
+            var active = state.Units.Contains(unit) ? state.ScopedEffects.GetActiveEffects(unit) : [];
+            var scoped = ScopedBattleEffectRegistry.BuildProjection(active);
+            snapshot = new ProjectionSnapshot(character, local, active,
+                AffixProjectionCombiner.Combine(character, local, scoped));
+            _snapshots[unit] = snapshot;
+        }
+        return snapshot.Combined;
+    }
+
+    private sealed record ProjectionSnapshot(AffixProjection Character, AffixProjection Local,
+        ScopedBattleEffectInstance[] Active, AffixProjection Combined);
 
     public double GetStat(BattleUnit unit, StatType stat) =>
         GetBucket(GetEffectiveProjection(unit).StatModifierBuckets, stat).Evaluate(unit.Character.GetBaseStat(stat));

@@ -52,16 +52,6 @@ public enum ItemType
     Utility,
 }
 
-public enum EquipmentSlotType
-{
-    [JsonStringEnumMemberName("weapon")]
-    Weapon,
-    [JsonStringEnumMemberName("armor")]
-    Armor,
-    [JsonStringEnumMemberName("accessory")]
-    Accessory,
-}
-
 public enum StatType
 {
     [JsonStringEnumMemberName("bili")]

@@ -23,7 +23,7 @@ public sealed class QuestService
         Reset();
     }
 
-    public IReadOnlyCollection<QuestEntry> Entries => _published.Values;
+    public IReadOnlyCollection<QuestEntry> Entries { get; private set; } = [];
     public MapMarkerResolver Markers { get; }
 
     public string? HistoricalTitle(JournalEntry entry)
@@ -46,9 +46,21 @@ public sealed class QuestService
         _session.Events.Publish(new StoryStateChangedEvent());
     }
 
+    internal void TrackFromStory(string id)
+    {
+        if (!_definitions.TryGetValue(id, out var definition))
+            throw new InvalidOperationException($"Unknown quest '{id}'.");
+        var state = _session.State;
+        var entry = state.Story.Quests.Read(definition, _expressions.Create(), state.Story.TimeKeys, state.Clock);
+        if (entry is not { InBook: true, CanTrack: true })
+            throw new InvalidOperationException($"Quest '{id}' cannot be tracked at this stage.");
+        state.Story.Quests.Track(entry, true);
+        _session.Events.Publish(new StoryStateChangedEvent());
+    }
+
     public void Track(string id, bool tracked)
     {
-        if (!_session.Execution.CanSave || !_published.TryGetValue(id, out var entry)) return;
+        if (!_session.Execution.CanSave || !_published.TryGetValue(id, out var entry) || !entry.InBook) return;
         _session.State.Story.Quests.Track(entry, tracked);
         _session.Narrative.Commit();
     }
@@ -62,8 +74,14 @@ public sealed class QuestService
                 quest.Stages.All(s => s.Id != stage))
                 _session.DiagnosticLogger.Warning($"Quest '{quest.Id}' lost stage '{stage}'. Using conditions.");
         }
-        _published = Project();
-        Markers.Update(Entries);
+        Publish(Project());
+    }
+
+    private void Publish(Dictionary<string, QuestEntry> next)
+    {
+        _published = next;
+        Entries = next.Values.Where(entry => entry.InBook).ToArray();
+        Markers.Update(next.Values);
     }
 
     private Dictionary<string, QuestEntry> Project(List<string>? inactive = null)
@@ -122,13 +140,10 @@ public sealed class QuestService
                 continue;
             }
             dirty = true;
-            onProgress(_definitions[current.Id], old, current);
+            if (current.InBook)
+                onProgress(_definitions[current.Id], old is { InBook: true } ? old : null, current);
         }
-        if (dirty)
-        {
-            _published = next;
-            Markers.Update(Entries);
-        }
+        if (dirty) Publish(next);
         return dirty;
     }
 

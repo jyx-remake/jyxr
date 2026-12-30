@@ -68,6 +68,10 @@ if silver >= 10
 
 标签中的 `style`、`=` 与样式 ID 周围可以有空白。普通对白和选择提示都可在开头加 `[#voice=语音ID]`。例如 `南贤：[#voice=nanxian.wake]年轻人，你醒了。`。选择提示可同时写 `[#style=bold][#voice=shop.ask]`。每种标签最多一个，普通对白不能指定 style，选项自身不能带标签。
 
+普通对白可以用 `黄蓉：[#voice=hr.01][#expr=smile]靖哥哥！` 指定立绘表情。每句最多一个 `expr`，选择提示不支持。角色的 `standingPortrait.expressions` 按表情 ID 匹配，未匹配时用基础立绘。场景立绘会尝试播放同名动画，再回退到 `idle`。
+
+未配置立绘时，先按头像文件名（去掉扩展名），再按角色 ID 查找。优先查带 `_表情ID` 后缀的版本，再查基础版本。每个名称先查 `res://assets/standing/名称.tscn`，再查 MOD 的 `assets/art/standing/名称.png` 等图片。都找不到时保留原头像。
+
 不指定 voice 时，引擎按替换变量前的说话人与正文自动匹配。用 [VoiceSheet](voice-audio.md) 导出当前 MOD 组合的配音清单。
 
 ## 命令与控制流

@@ -37,7 +37,7 @@ public sealed class EquipmentRefinementService
         var state = State;
         var profile = _session.Profile;
         var equipmentEntries = state.Inventory.Entries
-            .Where(static entry => entry.Definition is EquipmentDefinition definition && IsRefinableSlot(definition.SlotType))
+            .Where(entry => entry.Definition is EquipmentDefinition definition && IsRefinableSlot(definition.SlotType))
             .ToArray();
         if (equipmentEntries.Length == 0)
         {
@@ -146,7 +146,7 @@ public sealed class EquipmentRefinementService
         return index == candidates.Count ? null : candidates[index];
     }
 
-    private static InventoryEntry ApplyOperation(
+    private InventoryEntry ApplyOperation(
         RefinementSelection selection, RefinementOperation operation, IReadOnlyList<AffixDefinition> newAffixes)
     {
         var affixes = selection.Affixes.ToList();
@@ -163,16 +163,7 @@ public sealed class EquipmentRefinementService
                 throw new InvalidOperationException("Invalid equipment refinement operation.");
         }
 
-        if (selection.Entry is EquipmentInstanceInventoryEntry equipmentEntry)
-        {
-            equipmentEntry.Equipment.ReplaceExtraAffixes(affixes);
-            return equipmentEntry;
-        }
-
-        var equipment = selection.State.EquipmentInstanceFactory.Create(
-            (EquipmentDefinition)selection.Entry.Definition, affixes);
-        selection.State.Inventory.RemoveItem(selection.Entry.Definition);
-        return selection.State.Inventory.AddEquipmentInstance(equipment);
+        return _session.EquipmentAffixService.SetExtraAffixesCore(selection.Entry, affixes, publishEvent: false);
     }
 
     private sealed record RefinementSelection(
@@ -208,17 +199,34 @@ public sealed class EquipmentRefinementService
         return candidates;
     }
 
-    private async ValueTask<InventoryEntry?> SelectEquipmentAsync(
+    private static async ValueTask<InventoryEntry?> SelectEquipmentAsync(
         IRuntimeHost host,
         IReadOnlyList<InventoryEntry> equipmentEntries,
         CancellationToken cancellationToken)
     {
-        if (host is not IApplicationRuntimeHost applicationHost)
+        InventoryEntry? selectedEntry;
+        if (host is IApplicationRuntimeHost applicationHost)
         {
-            throw new InvalidOperationException("Equipment refinement requires an application runtime host.");
+            selectedEntry = await applicationHost.SelectRefinementEquipmentAsync(equipmentEntries, cancellationToken);
+        }
+        else
+        {
+            try
+            {
+                selectedEntry = await host.SelectInventoryEntryAsync(
+                    new InventoryEntrySelectionRequest(
+                        "选择洗练装备",
+                        equipmentEntries,
+                        $"词条最多 {MaxAffixGroupCount + 1} 条，白装也可增加。\n每次 1 元宝，{CandidateCount} 选 1，放弃不退。",
+                        "当前分类下没有装备。"),
+                    cancellationToken);
+            }
+            catch (NotSupportedException exception)
+            {
+                throw new InvalidOperationException("Equipment refinement requires an application runtime host.", exception);
+            }
         }
 
-        var selectedEntry = await applicationHost.SelectRefinementEquipmentAsync(equipmentEntries, cancellationToken);
         if (selectedEntry is null)
         {
             return null;
@@ -265,6 +273,6 @@ public sealed class EquipmentRefinementService
         return index;
     }
 
-    private static bool IsRefinableSlot(EquipmentSlotType slotType) =>
-        slotType is EquipmentSlotType.Weapon or EquipmentSlotType.Armor or EquipmentSlotType.Accessory;
+    private bool IsRefinableSlot(EquipmentSlotType slotType) =>
+        _session.Config.FindSlot(slotType)?.Refinable == true;
 }

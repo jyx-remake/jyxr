@@ -8,15 +8,7 @@ public sealed class SpecialBattleService
 {
     private const string AchievementResourceGroup = "nick";
     private const string AchievementResourcePrefix = AchievementResourceGroup + ".";
-    private const string TrialBattleId = "试炼之地_战斗";
-    private const string TrialLoseStoryId = "original_试炼之地.失败";
-    private const string TrialWinFallbackStoryId = "霹雳堂_胜利";
-    private const string HuashanTowerId = "华山论剑";
-    private const string HuashanWinStoryId = "original_华山论剑分枝判断";
-    private const string ZhenlongqijuBattleId = "珍珑棋局_战斗";
-    private const string ZhenlongqijuWinStoryId = "珍珑棋局_胜利";
-    private const string ZhenlongqijuLoseStoryId = "珍珑棋局_失败";
-    private const string DefaultTowerRewardId = "黑玉断续膏";
+    private SpecialBattleConfig Settings => _session.Config.SpecialBattles;
 
     private static readonly string[] ArenaHardLevelNames =
     [
@@ -121,7 +113,7 @@ public sealed class SpecialBattleService
         IRuntimeHost host,
         CancellationToken cancellationToken = default)
     {
-        var tower = _session.ContentRepository.GetTower(HuashanTowerId);
+        var tower = _session.ContentRepository.GetTower(Settings.HuashanTowerId);
         var forbiddenCharacterIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var stage in tower.Stages.OrderBy(static stage => stage.Index))
         {
@@ -137,7 +129,7 @@ public sealed class SpecialBattleService
             }
         }
 
-        return StoryCommandResult.Jump(HuashanWinStoryId);
+        return StoryCommandResult.Jump(Settings.HuashanWinStoryId);
     }
 
     public async ValueTask<StoryCommandResult> RunTrialAsync(
@@ -151,25 +143,25 @@ public sealed class SpecialBattleService
             return StoryCommandResult.None;
         }
 
-        var selected = await SelectCombatantsAsync(host, TrialBattleId, forbidden, cancellationToken);
+        var selected = await SelectCombatantsAsync(host, Settings.TrialBattleId, forbidden, cancellationToken);
         var trialCharacterId = selected.FirstOrDefault()
             ?? throw new InvalidOperationException("Trial battle requires one selected character.");
 
         var isWin = await RunBattleAsync(
             host,
-            new OrdinaryBattleRequest(TrialBattleId, selected),
+            new OrdinaryBattleRequest(Settings.TrialBattleId, selected),
             cancellationToken);
         if (!isWin)
         {
-            return StoryCommandResult.Jump(TrialLoseStoryId);
+            return StoryCommandResult.Jump(Settings.TrialLoseStoryId);
         }
 
         State.SpecialBattle.MarkTrialCompleted(trialCharacterId);
-        var roleStoryId = $"霹雳堂_{trialCharacterId}";
+        var roleStoryId = Settings.TrialWinStoryPrefix + trialCharacterId;
         return StoryCommandResult.Jump(
             _session.ContentRepository.TryGetStorySegment(roleStoryId, out _)
                 ? roleStoryId
-                : TrialWinFallbackStoryId);
+                : Settings.TrialWinFallbackStoryId);
     }
 
     public async ValueTask<StoryCommandResult> RunArenaAsync(
@@ -178,7 +170,7 @@ public sealed class SpecialBattleService
         CancellationToken cancellationToken = default)
     {
         var arenaBattles = _session.ContentRepository.GetBattles()
-            .Where(static battle => battle.Id.StartsWith("arena_", StringComparison.Ordinal))
+            .Where(battle => battle.Id.StartsWith(Settings.ArenaPrefix, StringComparison.Ordinal))
             .OrderBy(static battle => battle.Id, StringComparer.Ordinal)
             .ToArray();
         if (arenaBattles.Length == 0)
@@ -191,7 +183,7 @@ public sealed class SpecialBattleService
             host,
             "主角",
             "选择竞技场",
-            arenaBattles.Select(static battle => battle.Name.Replace("arena_", string.Empty, StringComparison.Ordinal)).ToArray(),
+            arenaBattles.Select(battle => battle.Name.Replace(Settings.ArenaPrefix, string.Empty, StringComparison.Ordinal)).ToArray(),
             cancellationToken);
         var hardLevelIndex = await ChooseAsync(
             host,
@@ -216,21 +208,21 @@ public sealed class SpecialBattleService
         CancellationToken cancellationToken = default)
     {
         var level = _session.Profile.ZhenlongqijuLevel;
-        var selected = await SelectCombatantsAsync(host, ZhenlongqijuBattleId, EmptyForbiddenSet, cancellationToken);
+        var selected = await SelectCombatantsAsync(host, Settings.ZhenlongqijuBattleId, EmptyForbiddenSet, cancellationToken);
         var isWin = await RunBattleAsync(
             host,
             new ZhenlongqijuBattleRequest(
-                ZhenlongqijuBattleId,
+                Settings.ZhenlongqijuBattleId,
                 selected,
                 level),
             cancellationToken);
         if (!isWin)
         {
-            return StoryCommandResult.Jump(ZhenlongqijuLoseStoryId);
+            return StoryCommandResult.Jump(Settings.ZhenlongqijuLoseStoryId);
         }
 
         _session.ProfileService.AdvanceZhenlongqijuLevel();
-        return StoryCommandResult.Jump(ZhenlongqijuWinStoryId);
+        return StoryCommandResult.Jump(Settings.ZhenlongqijuWinStoryId);
     }
 
     private async ValueTask<TowerDefinition?> ChooseTowerAsync(
@@ -265,21 +257,25 @@ public sealed class SpecialBattleService
         CancellationToken cancellationToken)
     {
         var specialHost = GetSpecialHost(host);
+        var state = State;
         var selected = await specialHost.SelectCombatantsAsync(
             new CombatantSelectionRequest(battleId, forbiddenCharacterIds),
             cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        _session.Execution.RequireCurrent(state, cancellationToken);
         return selected;
     }
 
-    private static async ValueTask<bool> RunBattleAsync(
+    private async ValueTask<bool> RunBattleAsync(
         IRuntimeHost host,
         SpecialBattleRequest request,
         CancellationToken cancellationToken)
     {
         var specialHost = GetSpecialHost(host);
+        var state = _session.State;
         var isWin = await specialHost.RunBattleAsync(request, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        _session.Execution.RequireCurrent(state, cancellationToken);
+        _session.Extensions.BattleEnded(request.BattleId, isWin);
+        _session.Execution.RequireCurrent(state, cancellationToken);
         return isWin;
     }
 
@@ -316,13 +312,13 @@ public sealed class SpecialBattleService
             return new PendingTowerReward(
                 tower.Id,
                 stage.Id,
-                new ItemRewardDefinition { ItemId = DefaultTowerRewardId },
-                DefaultTowerRewardId,
-                _session.ContentRepository.GetItem(DefaultTowerRewardId).Name,
+                new ItemRewardDefinition { ItemId = Settings.DefaultTowerRewardId },
+                Settings.DefaultTowerRewardId,
+                _session.ContentRepository.GetItem(Settings.DefaultTowerRewardId).Name,
                 IsLimited: false);
         }
 
-        var threshold = Random.Shared.NextDouble() * candidates.Sum(static reward => reward.Weight);
+        var threshold = _session.RandomService.NextDouble() * candidates.Sum(static reward => reward.Weight);
         var selectedReward = candidates[^1];
         foreach (var reward in candidates)
         {
@@ -393,31 +389,33 @@ public sealed class SpecialBattleService
         }
     }
 
-    private static async ValueTask<int> ChooseAsync(
+    private async ValueTask<int> ChooseAsync(
         IRuntimeHost host,
         string speaker,
         string prompt,
         IReadOnlyList<string> options,
         CancellationToken cancellationToken)
     {
+        var state = State;
         var selected = await host.ChooseOptionAsync(
             new ChoiceContext(
                 speaker,
                 prompt,
                 options.Select(static (option, index) => new ChoiceOptionView(index, option)).ToArray()),
             cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        _session.Execution.RequireCurrent(state, cancellationToken);
         return selected;
     }
 
-    private static async ValueTask SayAsync(
+    private async ValueTask SayAsync(
         IRuntimeHost host,
         string speaker,
         string text,
         CancellationToken cancellationToken)
     {
+        var state = State;
         await host.DialogueAsync(new DialogueContext(speaker, text), cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        _session.Execution.RequireCurrent(state, cancellationToken);
     }
 
     private static StoryCommandResult CreateArenaReturn(string? callbackStoryId) =>

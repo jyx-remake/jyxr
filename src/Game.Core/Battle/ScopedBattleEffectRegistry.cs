@@ -67,20 +67,32 @@ public sealed class ScopedBattleEffectRegistry
         }
     }
 
-    internal AffixProjection ResolveProjection(BattleState state, BattleUnit unit)
+    private static bool Covers(ScopedBattleEffectInstance effect, BattleUnit unit) =>
+        effect.IsEstablished &&
+        (effect.Definition.Activation != BattleEffectActivation.SourceAlive || effect.Provider?.IsAlive == true) &&
+        BattleUnitSelectorResolver.ScopeContains(unit, effect.Provider, effect.Team, effect.Definition.Scope, effect.Members);
+
+    internal bool Matches(BattleUnit unit, ScopedBattleEffectInstance[] previous)
     {
-        var entries = new List<ActiveAffixEntry>();
-        foreach (var instance in _instances.Where(static value => value.IsEstablished))
+        // Preserve grant order, including when one aura replaces another of the same type.
+        var index = 0;
+        foreach (var effect in _instances)
         {
-            if (instance.Definition.Activation == BattleEffectActivation.SourceAlive &&
-                instance.Provider?.IsAlive != true) continue;
-            var covered = BattleUnitSelectorResolver.ResolveScope(
-                state,
-                instance.Provider,
-                instance.Team,
-                instance.Definition.Scope,
-                instance.Members);
-            if (!covered.Contains(unit)) continue;
+            if (!Covers(effect, unit)) continue;
+            if (index == previous.Length || previous[index++] != effect) return false;
+        }
+        return index == previous.Length;
+    }
+
+    internal ScopedBattleEffectInstance[] GetActiveEffects(BattleUnit unit) =>
+        _instances.Where(effect => Covers(effect, unit)).ToArray();
+
+    internal static AffixProjection BuildProjection(ScopedBattleEffectInstance[] active)
+    {
+        if (active.Length == 0) return AffixProjection.Empty;
+        var entries = new List<ActiveAffixEntry>();
+        foreach (var instance in active)
+        {
             entries.AddRange(instance.Definition.Affixes.Select((affix, order) => new ActiveAffixEntry(
                 affix,
                 new ScopedEffectAffixOrigin(instance.Definition.Id, instance.Sequence),

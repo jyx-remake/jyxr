@@ -14,6 +14,7 @@ public static class GameFlow
 
 	public static async Task StartNewGameAsync(CancellationToken cancellationToken = default)
 	{
+		World.Instance.AutoSave.Flush();
 		Game.SessionFlowService.StartNewGame();
 		World.Instance.PlayTime.StartGameplay();
 		await StartOpeningStoryAsync(cancellationToken);
@@ -21,6 +22,7 @@ public static class GameFlow
 
 	public static async Task RestartCurrentRoundAsync(CancellationToken cancellationToken = default)
 	{
+		World.Instance.AutoSave.Flush();
 		Game.SessionFlowService.RestartCurrentRound();
 		World.Instance.PlayTime.StartGameplay();
 		await StartOpeningStoryAsync(cancellationToken);
@@ -28,16 +30,18 @@ public static class GameFlow
 
 	public static async Task StartNextRoundAsync(CancellationToken cancellationToken = default)
 	{
+		World.Instance.AutoSave.Flush();
 		Game.SessionFlowService.StartNextRound();
 		World.Instance.PlayTime.StartGameplay();
 		await StartOpeningStoryAsync(cancellationToken);
 	}
 
-	public static void LoadSave(SaveGame saveGame)
+	public static void LoadSave(SaveGame saveGame, string slotTitle)
 	{
 		ArgumentNullException.ThrowIfNull(saveGame);
 
-		Game.SaveGameService.LoadSave(saveGame);
+		World.Instance.AutoSave.Flush();
+		Game.SaveGameService.LoadSave(saveGame, slotTitle);
 		World.Instance.PlayTime.StartGameplay();
 		UIRoot.Instance.ResetPresentationAfterLoad();
 
@@ -57,6 +61,7 @@ public static class GameFlow
 
 	public static void ReturnToMainMenu()
 	{
+		World.Instance.AutoSave.Flush();
 		Game.Session.Execution.End(StoryOutcome.MainMenu);
 		World.Instance.PlayTime.StopGameplay();
 		UIRoot.Instance.ClosePanel();

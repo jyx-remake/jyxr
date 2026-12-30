@@ -58,7 +58,7 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
 
     private static double ScoreCandidate(BattleTurnCandidate candidate, bool isLowHp, int restRecovery)
     {
-        var score = (double)(candidate.EnemyDamage - candidate.AllyDamage);
+        var score = candidate.EnemyDamage * (1 + candidate.Score) - candidate.AllyDamage;
         score += candidate.EnemyKills * 5000d;
         score -= candidate.AllyKills * 8000d;
         if (candidate.EnemyHitCount > 1)

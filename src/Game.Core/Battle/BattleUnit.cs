@@ -2,6 +2,7 @@ using Game.Core;
 using Game.Core.Affix;
 using Game.Core.Model;
 using Game.Core.Model.Character;
+using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
 
@@ -40,8 +41,15 @@ public sealed class BattleUnit
         var initialMaxMp = MaxMp;
         Hp = Math.Clamp(hp ?? initialMaxHp, 0, initialMaxHp);
         Mp = Math.Clamp(mp ?? initialMaxMp, 0, initialMaxMp);
-        Rage = Math.Clamp(rage, 0, MaxRage);
+        Rage = Math.Clamp(rage, 0, RageLimit);
     }
+
+    internal BattleRulePipeline? Rules { get; set; }
+
+    internal double Adjust(BattleRuleValue kind, double value, double max,
+        BattleUnit? target = null, string? contentId = null, double min = 0, SkillInstance? skill = null,
+        double criticalDamageShare = 0) =>
+        Rules?.Resolve(kind, value, max, this, target, contentId, min, skill, criticalDamageShare) ?? value;
 
     public string Id { get; }
 
@@ -63,6 +71,7 @@ public sealed class BattleUnit
 
     public int Mp { get; private set; }
 
+    public int RageLimit => Character.RageLimit;
     public int Rage { get; private set; }
 
     public double ActionSpeed => GetActionSpeed();
@@ -178,13 +187,13 @@ public sealed class BattleUnit
     public void AddRage(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        Rage = Math.Min(MaxRage, Rage + amount);
+        Rage = Rage + Math.Min(RageLimit - Rage, amount);
     }
 
     public void SetRage(int value)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(value);
-        Rage = Math.Clamp(value, 0, MaxRage);
+        Rage = Math.Clamp(value, 0, RageLimit);
     }
 
     public void SetActionGauge(double value)
@@ -299,7 +308,7 @@ public sealed class BattleUnit
     {
         if (HasTrait(TraitId.Ghost))
         {
-            return 3.5d;
+            return Adjust(BattleRuleValue.ActionSpeed, 3.5d, 100, min: 0.1);
         }
 
         var speed = GetStat(StatType.Shenfa) / 100d + GetStat(StatType.Gengu) / 130d;
@@ -322,7 +331,7 @@ public sealed class BattleUnit
             return 0d;
         }
 
-        return speed;
+        return Adjust(BattleRuleValue.ActionSpeed, speed, 100, min: 0.1);
     }
 
     public int GetMovePower()
@@ -350,7 +359,7 @@ public sealed class BattleUnit
         }
 
         movePower += (int)GetStat(StatType.Movement);
-        return Math.Clamp(movePower, 1, 5);
+        return (int)Adjust(BattleRuleValue.Movement, Math.Clamp(movePower, 1, 5), 64);
     }
 
     public bool HasBuff(string buffId) => TryGetBuff(buffId) is not null;

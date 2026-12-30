@@ -51,8 +51,15 @@ internal sealed class ApplicationStoryRuntimeHost : IStoryRuntimeContext
 
     public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken) =>
         _externalHost.DialogueAsync(
-            new DialogueContext(_textInterpolator.Interpolate(dialogue.Speaker), _textInterpolator.Interpolate(dialogue.Text),
-                dialogue.VoiceId ?? VoiceCatalog.LineId(dialogue.Speaker, dialogue.Text)),
+            dialogue with
+            {
+                Speaker = _textInterpolator.Interpolate(dialogue.Speaker),
+                Text = _textInterpolator.Interpolate(dialogue.Text),
+                VoiceId = dialogue.VoiceId ?? VoiceCatalog.LineId(dialogue.Speaker, dialogue.Text),
+                NextPortrait = dialogue.NextPortrait is { } next
+                    ? next with { Speaker = _textInterpolator.Interpolate(next.Speaker) }
+                    : null
+            },
             cancellationToken);
 
     public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken) =>
@@ -64,8 +71,47 @@ internal sealed class ApplicationStoryRuntimeHost : IStoryRuntimeContext
                 choice.Style, choice.VoiceId ?? VoiceCatalog.LineId(choice.PromptSpeaker, choice.PromptText)),
             cancellationToken);
 
-    public ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken) =>
-        _externalHost.ResolveBattleAsync(battle, cancellationToken);
+    public ValueTask<int?> SelectOptionAsync(OptionSelectionRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return _externalHost.SelectOptionAsync(
+            request with
+            {
+                PromptSpeaker = request.PromptSpeaker is null ? null : _textInterpolator.Interpolate(request.PromptSpeaker),
+                PromptText = _textInterpolator.Interpolate(request.PromptText),
+                Options = request.Options.Select(_textInterpolator.Interpolate).ToArray(),
+            },
+            cancellationToken);
+    }
+
+    public ValueTask<Game.Core.Model.Character.CharacterInstance?> SelectPartyMemberAsync(
+        PartyMemberSelectionRequest request,
+        CancellationToken cancellationToken) =>
+        _externalHost.SelectPartyMemberAsync(request, cancellationToken);
+
+    public ValueTask<InventoryEntry?> SelectInventoryEntryAsync(
+        InventoryEntrySelectionRequest request,
+        CancellationToken cancellationToken) =>
+        _externalHost.SelectInventoryEntryAsync(request, cancellationToken);
+
+    public ValueTask<string?> PromptTextAsync(
+        TextInputRequest request,
+        CancellationToken cancellationToken) =>
+        _externalHost.PromptTextAsync(request, cancellationToken);
+
+    public ValueTask<int?> PromptIntegerAsync(
+        IntegerInputRequest request,
+        CancellationToken cancellationToken) =>
+        _externalHost.PromptIntegerAsync(request, cancellationToken);
+
+    public async ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken)
+    {
+        var outcome = await _externalHost.ResolveBattleAsync(battle, cancellationToken);
+        if (IsExecutionActive && !cancellationToken.IsCancellationRequested)
+            _session.Extensions.Notify("battle_ended", battle.BattleId, outcome == BattleOutcome.Win ? 1 : 0,
+                outcome.ToString().ToLowerInvariant());
+        return outcome;
+    }
 
     public ValueTask PlayEffectAsync(string effectId, CancellationToken cancellationToken) =>
         _externalHost.PlayEffectAsync(effectId, cancellationToken);

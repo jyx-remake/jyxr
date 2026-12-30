@@ -170,14 +170,20 @@ text = "[center][font_size=34][color=#f0ebe3]本周目历练[/color][/font_size]
 [table=4][cell expand=1 padding=18,8,18,8][center][font_size=32][color=#f0ebe3]李文秀[/color]  [color=#fbf8f1]70[/color][/font_size][/center][/cell][/table][/center]"
 fit_content = true
 
-[node name="StatsSeparatorCenter" type="CenterContainer" parent="ContentRoot/HeroTabContainer/AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface/AdventureContent" index="1" unique_id=1908052599]
+[node name="ModSections" type="VBoxContainer" parent="ContentRoot/HeroTabContainer/AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface/AdventureContent" index="1"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StatsSeparatorCenter" type="CenterContainer" parent="ContentRoot/HeroTabContainer/AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface/AdventureContent" index="2" unique_id=1908052599]
 layout_mode = 2
 
 [node name="StatsSeparator" type="HSeparator" parent="ContentRoot/HeroTabContainer/AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface/AdventureContent/StatsSeparatorCenter" index="0" unique_id=1480007084]
 custom_minimum_size = Vector2(800, 0)
 layout_mode = 2
 
-[node name="ProfileStatsLabel" type="RichTextLabel" parent="ContentRoot/HeroTabContainer/AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface/AdventureContent" index="2" unique_id=2025009835]
+[node name="ProfileStatsLabel" type="RichTextLabel" parent="ContentRoot/HeroTabContainer/AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface/AdventureContent" index="3" unique_id=2025009835]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(1160, 250)
 layout_mode = 2

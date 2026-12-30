@@ -8,12 +8,13 @@ namespace Game.Content.Loading;
 
 public sealed partial class JsonContentLoader
 {
-    private static InMemoryContentRepository BuildRepository(
+    private InMemoryContentRepository BuildRepository(
         ContentPackage package,
         IReadOnlyDictionary<string, StoryScript> storyScripts)
     {
         var repository = new InMemoryContentRepository
         {
+            BattleEffects = BattleEffects,
             Battles = IndexById(package.Battles, "Battle"),
             ScopedBattleEffects = IndexById(package.ScopedBattleEffects, "ScopedBattleEffect"),
             Characters = IndexById(package.Characters, "Character"),
@@ -25,6 +26,15 @@ public sealed partial class JsonContentLoader
             Maps = IndexById(package.Maps, "Map"),
             WorldTriggers = package.WorldTriggers.ToList(),
             Quests = IndexById(package.Quests, "Quest"),
+            Extensions = new ModExtensions
+            {
+                Fields = IndexById(package.Fields, "Field"),
+                Rules = IndexById(package.Rules, "Rule"),
+                Actions = IndexById(package.Actions, "ModAction"),
+                Collections = IndexById(package.Collections, "Collection"),
+                Subscriptions = IndexById(package.Subscriptions, "Subscription").Values.OrderBy(x => x.Order).ToArray(),
+                Views = IndexById(package.Views, "View").Values.OrderBy(x => x.Order).ToArray()
+            },
             Resources = IndexById(package.Resources, "Resource"),
             Sects = IndexOrderedById(package.Sects, "Sect"),
             Shops = IndexById(package.Shops, "Shop"),

@@ -32,10 +32,13 @@ public partial class BattleBoardView : Control
 
 	private int _gridWidth;
 	private int _gridHeight;
-	private int _cellWidth;
-	private int _cellHeight;
+	private Vector2 _referenceCell;
 	private int _cellGap;
+	private Vector2 _stride;
+	private Vector2 _gap;
+	private Vector2 CellSize => _stride - _gap;
 	private GridPosition? _hoveredCell;
+	private Control? _layoutParent;
 	private Node2D _combatantLayer = null!;
 	private Node2D _effectLayer = null!;
 	private bool _showBaseBoard = true;
@@ -51,6 +54,19 @@ public partial class BattleBoardView : Control
 	public event Action? UnitPresentationPositionChanged;
 
 	public IReadOnlyDictionary<string, GridPosition> PresentedUnitPositions => _presentedUnitPositions;
+
+	public Node2D CombatantLayer => _combatantLayer;
+
+	public Node2D EffectLayer => _effectLayer;
+
+	public IReadOnlyDictionary<string, BattleUnitView> UnitViews => _unitViews;
+
+	public BattleUnitView? TryGetUnitView(string unitId) =>
+		_unitViews.TryGetValue(unitId, out var view) ? view : null;
+
+	public Vector2 GetCellCenter(GridPosition position) => ResolveUnitAnchor(position);
+
+	public Rect2 GetCellRect(GridPosition position) => ResolveCellRect(position);
 
 	public bool ShowBaseBoard
 	{
@@ -71,6 +87,21 @@ public partial class BattleBoardView : Control
 	{
 		_combatantLayer = GetNode<Node2D>("%CombatantLayer");
 		_effectLayer = GetNode<Node2D>("%EffectLayer");
+		if (GetParent() is Control parent)
+		{
+			_layoutParent = parent;
+			parent.Resized += UpdateBoardLayout;
+		}
+	}
+
+	public override void _ExitTree()
+	{
+		if (_layoutParent is not null && GodotObject.IsInstanceValid(_layoutParent))
+		{
+			_layoutParent.Resized -= UpdateBoardLayout;
+		}
+
+		base._ExitTree();
 	}
 
 	public void RenderGrid(
@@ -87,11 +118,16 @@ public partial class BattleBoardView : Control
 		ArgumentOutOfRangeException.ThrowIfLessThan(cellHeight, 1);
 		ArgumentNullException.ThrowIfNull(cells);
 
+		var normalizedGap = Math.Max(0, cellGap);
+		var layoutChanged = _gridWidth != gridWidth ||
+			_gridHeight != gridHeight ||
+			_referenceCell != new Vector2(cellWidth, cellHeight) ||
+			_cellGap != normalizedGap;
+
 		_gridWidth = gridWidth;
 		_gridHeight = gridHeight;
-		_cellWidth = cellWidth;
-		_cellHeight = cellHeight;
-		_cellGap = Math.Max(0, cellGap);
+		_referenceCell = new Vector2(cellWidth, cellHeight);
+		_cellGap = normalizedGap;
 
 		_cells.Clear();
 		foreach (var cell in cells)
@@ -99,11 +135,52 @@ public partial class BattleBoardView : Control
 			_cells[cell.Position] = cell;
 		}
 
-		CustomMinimumSize = new Vector2(
-			_gridWidth * _cellWidth + Math.Max(0, _gridWidth - 1) * _cellGap,
-			_gridHeight * _cellHeight + Math.Max(0, _gridHeight - 1) * _cellGap);
+		if (layoutChanged)
+		{
+			UpdateBoardLayout();
+		}
+
 		QueueRedraw();
 	}
+
+	private void UpdateBoardLayout()
+	{
+		if (_gridWidth <= 0 || _gridHeight <= 0 || !IsInstanceValid(_layoutParent)) return;
+		var area = _layoutParent!.Size;
+		if (area.X <= 0 || area.Y <= 0) return;
+
+		var count = new Vector2(_gridWidth, _gridHeight);
+		// Fit the grid in screen space, keeping space for cells even in very small areas.
+		var pitch = area / count;
+		var gap = Vector2.One * Mathf.Min(_cellGap, Mathf.Min(pitch.X, pitch.Y) * 0.5f);
+		var stride = (area + gap) / count;
+		var fit = (stride - gap) / _referenceCell;
+		var scale = Mathf.Min(1f, Mathf.Min(fit.X, fit.Y));
+
+		// Preserve fractional cell coordinates during movement and window resizing.
+		var oldStride = _stride;
+		var oldGap = _gap;
+		_stride = stride / scale;
+		_gap = gap / scale;
+		if (oldStride != Vector2.Zero && (oldStride != _stride || oldGap != _gap))
+		{
+			Vector2 Remap(Vector2 point) => FromGrid((point + oldGap * 0.5f) / oldStride);
+			foreach (var unit in _unitViews.Values)
+				unit.Position = Remap(unit.Position);
+			foreach (var child in _effectLayer.GetChildren())
+				if (child is Node2D effect) effect.Position = Remap(effect.Position);
+		}
+
+		Size = area / scale;
+		Scale = Vector2.One * scale;
+		QueueRedraw();
+	}
+
+	private Vector2 FromGrid(Vector2 point) => point * _stride - _gap * 0.5f;
+
+	internal Func<string, bool>? IsReserved { get; set; }
+
+	internal void PrepareUnitView(string unitId) => GetOrCreateUnitView(unitId).Hide();
 
 	public void RenderUnits(IReadOnlyList<BattleBoardUnitVisual> units)
 	{
@@ -113,13 +190,14 @@ public partial class BattleBoardView : Control
 		foreach (var unit in units)
 		{
 			activeUnitIds.Add(unit.UnitId);
+			var wasPresented = _presentedUnitPositions.ContainsKey(unit.UnitId);
+			if (wasPresented && IsReserved?.Invoke(unit.UnitId) == true) continue;
 			_presentedUnitPositions[unit.UnitId] = unit.Position;
-			var isExistingView = _unitViews.TryGetValue(unit.UnitId, out var unitView);
-			unitView ??= GetOrCreateUnitView(unit.UnitId);
+			var unitView = GetOrCreateUnitView(unit.UnitId);
 			unitView.Configure(unit);
 
 			var targetPosition = ResolveUnitAnchor(unit.Position);
-			if (!isExistingView)
+			if (!wasPresented)
 			{
 				unitView.Position = targetPosition;
 				unitView.PlayIdle();
@@ -153,15 +231,17 @@ public partial class BattleBoardView : Control
 	public async Task PlayUnitMoveAsync(
 		string unitId,
 		IReadOnlyList<GridPosition> path,
-		BattleMovementPresentationMode mode)
+		BattleMovementPresentationMode mode,
+		double stepMoveDurationSeconds = StepMoveDurationSeconds)
 	{
 		if (!_unitViews.TryGetValue(unitId, out var unitView) || path.Count == 0)
 		{
 			return;
 		}
 
+		var instant = mode == BattleMovementPresentationMode.Instant || stepMoveDurationSeconds <= 0d;
 		unitView.PlayMoveLoop();
-		foreach (var position in mode == BattleMovementPresentationMode.Instant ? [path[^1]] : path)
+		foreach (var position in instant ? [path[^1]] : path)
 		{
 			var targetPosition = ResolveUnitAnchor(position);
 			if (targetPosition.X < unitView.Position.X)
@@ -173,29 +253,28 @@ public partial class BattleBoardView : Control
 				unitView.ApplyFacing(BattleFacing.Right);
 			}
 
-			if (mode == BattleMovementPresentationMode.Instant)
+			if (instant)
 			{
 				unitView.Position = targetPosition;
 				SetPresentedUnitPosition(unitId, position);
 				break;
 			}
 
-			var midpoint = unitView.Position.Lerp(targetPosition, 0.5f);
-			await TweenUnitPositionAsync(unitView, midpoint, StepMoveDurationSeconds * 0.5d);
-			SetPresentedUnitPosition(unitId, position);
-			await TweenUnitPositionAsync(unitView, targetPosition, StepMoveDurationSeconds * 0.5d);
+			var start = (unitView.Position + _gap * 0.5f) / _stride;
+			var end = new Vector2(position.X + 0.5f, position.Y + 0.5f);
+			var tween = CreateTween();
+			tween.TweenMethod(Callable.From<float>(progress =>
+			{
+				if (IsInstanceValid(unitView))
+					unitView.Position = FromGrid(start.Lerp(end, progress));
+			}), 0f, 1f, stepMoveDurationSeconds);
+			tween.Parallel().TweenCallback(Callable.From(() => SetPresentedUnitPosition(unitId, position)))
+				.SetDelay(stepMoveDurationSeconds * 0.5d);
+			await ToSignal(tween, Tween.SignalName.Finished);
+			if (!IsInstanceValid(this) || !IsInsideTree() || !IsInstanceValid(unitView)) return;
 		}
 
 		unitView.PlayIdle();
-	}
-
-	private async Task TweenUnitPositionAsync(BattleUnitView unitView, Vector2 targetPosition, double durationSeconds)
-	{
-		var tween = CreateTween();
-		tween.TweenProperty(unitView, "position", targetPosition, durationSeconds)
-			.SetTrans(Tween.TransitionType.Linear)
-			.SetEase(Tween.EaseType.InOut);
-		await ToSignal(tween, Tween.SignalName.Finished);
 	}
 
 	private void SetPresentedUnitPosition(string unitId, GridPosition position)
@@ -241,38 +320,29 @@ public partial class BattleBoardView : Control
 
 	public async Task PlaySkillImpactAsync(
 		IReadOnlyList<GridPosition> impactPositions,
-		string? skillAnimationId)
+		string? skillAnimationId, bool compact = false)
 	{
 		ArgumentNullException.ThrowIfNull(impactPositions);
-
-		Task? firstImpactTask = null;
-		foreach (var impactPosition in impactPositions)
-		{
-			var impactTask = PlaySkillAnimationAtAsync(ResolveUnitAnchor(impactPosition), skillAnimationId);
-			if (firstImpactTask is null)
-			{
-				firstImpactTask = impactTask;
-			}
-			else
-			{
-				_ = impactTask;
-			}
-		}
-
-		if (firstImpactTask is not null)
-		{
-			await firstImpactTask;
-		}
+		var speed = 1f;
+		if (impactPositions.Count == 0 || AssetResolver.LoadSkillAnimation(skillAnimationId) is not { } library) return;
+		if (compact && library.HasAnimation("default"))
+			speed = Math.Max(1f, (float)library.GetAnimation("default").Length / .28f);
+		await Task.WhenAll(impactPositions.Select(cell =>
+			PlayEffectAsync(ResolveUnitAnchor(cell), library, 1, speed)));
 	}
 
-	public Task PlaySkillAnimationAtAsync(Vector2 position, string? skillAnimationId)
-	{
-		var skillAnimation = AssetResolver.LoadSkillAnimation(skillAnimationId);
-		if (skillAnimation is null)
-		{
-			return Task.CompletedTask;
-		}
+	public Task PlaySkillAnimationAtAsync(Vector2 position, string? skillAnimationId) =>
+		PlaySkillAnimationAtAsync(position, skillAnimationId, 1, 1);
 
+	public Task PlaySkillAnimationAtAsync(Vector2 position, string? skillAnimationId, float scale, float speed)
+	{
+		return AssetResolver.LoadSkillAnimation(skillAnimationId) is { } library
+			? PlayEffectAsync(position, library, scale, speed)
+			: Task.CompletedTask;
+	}
+
+	private Task PlayEffectAsync(Vector2 position, AnimationLibrary skillAnimation, float scale, float speed)
+	{
 		if (BattleSkillViewScene is null)
 		{
 			throw new InvalidOperationException("BattleSkillViewScene is not assigned.");
@@ -286,8 +356,19 @@ public partial class BattleBoardView : Control
 		}
 
 		effectView.Position = position;
+		effectView.Scale = Vector2.One * scale;
 		_effectLayer.AddChild(effectView);
-		return effectView.PlayAsync(skillAnimation);
+		return effectView.PlayAsync(skillAnimation, speed);
+	}
+
+	internal void PlayLegendName(string unitId, string name)
+	{
+		if (TryGetUnitView(unitId) is not { } unit) return;
+		var title = BattleFloatTextScene.Instantiate<BattleFloatText>();
+		title.Position = new Vector2(0, -226);
+		title.ZIndex = 5;
+		unit.AddChild(title);
+		title.PlayLegend(name);
 	}
 
 	public void PlayFloatText(string unitId, string text, BattleFloatTextStyle style)
@@ -317,7 +398,7 @@ public partial class BattleBoardView : Control
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-		PlayFloatTextAt(CustomMinimumSize * 0.5f, text, style, popup: true);
+		PlayFloatTextAt(Size * 0.5f, text, style, popup: true);
 	}
 
 	public void PlaySpeech(string unitId, string text)
@@ -419,48 +500,20 @@ public partial class BattleBoardView : Control
 
 	private bool TryGetCellAt(Vector2 point, out GridPosition position)
 	{
-		if (_cellWidth <= 0 || _cellHeight <= 0)
-		{
-			position = default;
-			return false;
-		}
-
-		var strideX = _cellWidth + _cellGap;
-		var strideY = _cellHeight + _cellGap;
-		var x = Mathf.FloorToInt(point.X / strideX);
-		var y = Mathf.FloorToInt(point.Y / strideY);
-		if (x < 0 || x >= _gridWidth || y < 0 || y >= _gridHeight)
-		{
-			position = default;
-			return false;
-		}
-
-		var localX = point.X - x * strideX;
-		var localY = point.Y - y * strideY;
-		if (localX > _cellWidth || localY > _cellHeight)
-		{
-			position = default;
-			return false;
-		}
-
-		position = new GridPosition(x, y);
+		position = default;
+		if (_stride == Vector2.Zero) return false;
+		var index = (point / _stride).Floor();
+		if (index.X < 0 || index.X >= _gridWidth || index.Y < 0 || index.Y >= _gridHeight) return false;
+		var cell = new GridPosition((int)index.X, (int)index.Y);
+		if (!ResolveCellRect(cell).HasPoint(point)) return false;
+		position = cell;
 		return true;
 	}
 
 	private Rect2 ResolveCellRect(GridPosition position) =>
-		new(
-			position.X * (_cellWidth + _cellGap),
-			position.Y * (_cellHeight + _cellGap),
-			_cellWidth,
-			_cellHeight);
+		new(new Vector2(position.X, position.Y) * _stride, CellSize);
 
-	private Vector2 ResolveUnitAnchor(GridPosition position)
-	{
-		var rect = ResolveCellRect(position);
-		return new Vector2(
-			rect.Position.X + rect.Size.X * 0.5f,
-			rect.Position.Y + rect.Size.Y * 0.5f);
-	}
+	private Vector2 ResolveUnitAnchor(GridPosition position) => ResolveCellRect(position).GetCenter();
 
 	private BattleUnitView GetOrCreateUnitView(string unitId)
 	{
@@ -517,7 +570,8 @@ public partial class BattleBoardView : Control
 		try
 		{
 			await ToSignal(GetTree().CreateTimer(FloatTextQueueInitialDelaySeconds), SceneTreeTimer.SignalName.Timeout);
-			while (_queuedFloatTexts.TryGetValue(unitId, out var queue) && queue.Count > 0)
+			while (IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion() &&
+			       _queuedFloatTexts.TryGetValue(unitId, out var queue) && queue.Count > 0)
 			{
 				var item = queue.Dequeue();
 				if (_unitViews.TryGetValue(unitId, out var unitView))
@@ -536,7 +590,8 @@ public partial class BattleBoardView : Control
 				_queuedFloatTexts.Remove(unitId);
 			}
 
-			if (_queuedFloatTexts.TryGetValue(unitId, out var pendingQueue) &&
+			if (IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion() &&
+				_queuedFloatTexts.TryGetValue(unitId, out var pendingQueue) &&
 				pendingQueue.Count > 0 &&
 				_processingFloatTextUnits.Add(unitId))
 			{
@@ -593,6 +648,7 @@ public sealed record BattleBoardUnitVisual(
 	int Mp,
 	int MaxMp,
 	int Rage,
+	int RageLimit,
 	int ActionGauge,
 	Texture2D? PortraitTexture,
 	IReadOnlyList<BattleBoardBuffVisual> Buffs);

@@ -9,6 +9,32 @@ namespace Game.Tests;
 public sealed class MiniGameServiceTests
 {
     [Fact]
+    public async Task ReplacingStateDuringTrainingDialogueCancelsPendingReward()
+    {
+        var session = CreateSession(heroShenfa: 30, heroBili: 20);
+        var replacement = new GameState();
+        var host = new LightnessTrainingHost(5) { DuringDialogue = () => session.ReplaceState(replacement) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await session.MiniGameService.RunAsync(host, "qinggong"));
+        Assert.Empty(replacement.Inventory.Entries);
+        Assert.Equal(0, replacement.MiniGame.GetPracticePoints("lightness_training"));
+    }
+
+    [Fact]
+    public async Task StrengthTrainingRejectsUnofferedItemsBeforeGrantingAny()
+    {
+        var session = CreateSession(heroShenfa: 30, heroBili: 20);
+        session.State.MiniGame.MarkUniqueRewardClaimed("柳叶刀");
+        var host = new LightnessTrainingHost(0)
+        {
+            StrengthItemCounts = new Dictionary<string, int> { ["大还丹"] = 1, ["柳叶刀"] = 1 }
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await session.MiniGameService.RunAsync(host, "dianxue"));
+        Assert.Empty(session.State.Inventory.Entries);
+    }
+
+    [Fact]
     public async Task UnknownMiniGamePublishesErrorToast()
     {
         var session = CreateSession(heroShenfa: 30);
@@ -215,6 +241,56 @@ public sealed class MiniGameServiceTests
         Assert.Contains("大还丹", host.StrengthItemCandidates);
     }
 
+    [Fact]
+    public async Task MiniGameService_UsesCustomRewardPoolsFromGameConfig()
+    {
+        var customBanner = new NormalItemDefinition
+        {
+            Id = "自定义训练奖励",
+            Name = "自定义训练奖励",
+            Type = ItemType.Consumable,
+            ConsumeOnUse = false,
+        };
+        var heroDefinition = TestContentFactory.CreateCharacterDefinition(
+            Party.HeroCharacterId,
+            new Dictionary<StatType, int>
+            {
+                [StatType.Shenfa] = 40,
+                [StatType.Bili] = 40,
+            });
+        var hero = TestContentFactory.CreateCharacterInstance(Party.HeroCharacterId, heroDefinition);
+        var party = new Party();
+        party.AddMember(hero);
+        var state = new GameState();
+        state.SetParty(party);
+        var repository = TestContentFactory.CreateRepository(
+            characters: [heroDefinition],
+            items: [customBanner]);
+        var config = new GameConfig
+        {
+            MiniGameMaxAttribute = 70,
+            LightnessTrainingRewardTiers = [new LightnessTrainingRewardTierConfig(30, null, ["自定义训练奖励"], "登峰造极！")],
+            StrengthTrainingItemIds = ["自定义训练奖励"],
+        };
+        var session = new GameSession(state, repository, config: config);
+
+        var lightnessHost = new LightnessTrainingHost(32);
+        await session.MiniGameService.RunAsync(lightnessHost, "qinggong");
+        Assert.Contains(lightnessHost.Dialogues, dialogue => dialogue.Text == "登峰造极！");
+        Assert.Contains(session.State.Inventory.Entries.OfType<StackInventoryEntry>(), entry =>
+            entry.Definition.Id == "自定义训练奖励" && entry.Quantity == 1);
+
+        var strengthHost = new LightnessTrainingHost(0)
+        {
+            StrengthScore = 3,
+            StrengthItemCounts = new Dictionary<string, int> { ["自定义训练奖励"] = 2 },
+        };
+        await session.MiniGameService.RunAsync(strengthHost, "dianxue");
+        Assert.Equal(["自定义训练奖励"], strengthHost.StrengthItemCandidates);
+        Assert.Contains(session.State.Inventory.Entries.OfType<StackInventoryEntry>(), entry =>
+            entry.Definition.Id == "自定义训练奖励" && entry.Quantity == 3);
+    }
+
     private static GameSession CreateSession(int heroShenfa)
         => CreateSession(heroShenfa, heroBili: 30);
 
@@ -296,6 +372,7 @@ public sealed class MiniGameServiceTests
             _survivedSeconds = survivedSeconds;
         }
 
+        public Action? DuringDialogue { get; init; }
         public int RunCount { get; private set; }
 
         public int StrengthRunCount { get; private set; }
@@ -326,6 +403,7 @@ public sealed class MiniGameServiceTests
 
         public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken)
         {
+            DuringDialogue?.Invoke();
             Dialogues.Add(dialogue);
             return ValueTask.CompletedTask;
         }

@@ -55,6 +55,91 @@ public sealed class BattleFlowStateMachineTests
 	}
 
 	[Fact]
+	public async Task ToggleContinuousPreservesAutoBattlePreferenceAndRestoresPreviousMode()
+	{
+		var context = new FakeContext();
+		var machine = new BattleFlowStateMachine(context);
+		await machine.StartAsync(new RecordingState(BattleFlowStateKind.WaitingTimeline));
+
+		// Manual -> Continuous -> Manual
+		await machine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		Assert.True(context.Automation.Continuous);
+		Assert.False(context.Automation.AutoBattle);
+		Assert.True(context.IsAutoBattleEnabled);
+
+		await machine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		Assert.False(context.Automation.Continuous);
+		Assert.False(context.Automation.AutoBattle);
+		Assert.False(context.IsAutoBattleEnabled);
+
+		// Manual -> Auto -> Continuous -> Auto
+		await machine.DispatchAsync(new BattleUiIntent.ToggleAutoBattle());
+		Assert.True(context.Automation.AutoBattle);
+		Assert.False(context.Automation.Continuous);
+
+		await machine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		Assert.True(context.Automation.AutoBattle);
+		Assert.True(context.Automation.Continuous);
+		Assert.True(context.IsAutoBattleEnabled);
+
+		await machine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		Assert.True(context.Automation.AutoBattle);
+		Assert.False(context.Automation.Continuous);
+		Assert.True(context.IsAutoBattleEnabled);
+
+		// Continuous -> ToggleAutoBattle returns straight to manual
+		await machine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		await machine.DispatchAsync(new BattleUiIntent.ToggleAutoBattle());
+		Assert.False(context.Automation.AutoBattle);
+		Assert.False(context.Automation.Continuous);
+		Assert.False(context.IsAutoBattleEnabled);
+	}
+
+	[Fact]
+	public async Task EnablingContinuousDuringMovedPlayerTurnRollsBackAndResumesTimeline()
+	{
+		var context = CreateInteractiveContext();
+		var actingUnit = context.ActingUnit!;
+		var move = context.Engine.MoveTo(context.State, actingUnit.Id, new GridPosition(1, 0));
+		Assert.True(move.Success);
+
+		var machine = new BattleFlowStateMachine(context);
+		await machine.StartAsync(new SelectingSkillTargetState(context.ResolveDefaultSkill(actingUnit)!));
+		var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		machine.BackgroundTaskFailed += ex => tcs.TrySetException(ex);
+
+		await machine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		// Give the background resume task a chance to transition through rollback.
+		for (var i = 0; i < 50 && context.RollbackMoveCount == 0; i++)
+		{
+			await Task.Delay(5);
+		}
+		await Task.WhenAny(tcs.Task, Task.Delay(20));
+
+		Assert.Equal(1, context.RollbackMoveCount);
+		Assert.False(context.State.CurrentAction?.HasMoved == true);
+		Assert.True(context.Automation.Continuous);
+		Assert.False(context.Automation.AutoBattle);
+	}
+
+	[Fact]
+	public async Task ToggleContinuousIsIgnoredAfterSurrenderOrBattleEnd()
+	{
+		var surrenderedContext = new FakeContext();
+		var surrenderedMachine = new BattleFlowStateMachine(surrenderedContext);
+		await surrenderedMachine.StartAsync(new RecordingState(BattleFlowStateKind.WaitingTimeline));
+		await surrenderedMachine.DispatchAsync(new BattleUiIntent.Surrender());
+		await surrenderedMachine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		Assert.False(surrenderedContext.Automation.Continuous);
+
+		var endedContext = new FakeContext();
+		var endedMachine = new BattleFlowStateMachine(endedContext);
+		await endedMachine.StartAsync(new RecordingState(BattleFlowStateKind.BattleEnded));
+		await endedMachine.DispatchAsync(new BattleUiIntent.ToggleContinuous());
+		Assert.False(endedContext.Automation.Continuous);
+	}
+
+	[Fact]
 	public async Task PresentingActionCommitsOnlyAfterPresentationCompletes()
 	{
 		var context = new FakeContext();
@@ -303,16 +388,17 @@ public sealed class BattleFlowStateMachineTests
 			Task.FromResult<InventoryEntry?>(null);
 		public BattleState State { get; init; } = null!;
 		public BattleEngine Engine { get; } = new();
-		public bool IsAutoBattleEnabled { get; private set; }
+		public BattleAutomation Automation { get; private set; }
+		public bool IsAutoBattleEnabled => Automation.IsAutomated;
 		public bool IsSurrenderRequested { get; private set; }
 		public int PlayerTeam => 0;
 		public BattleUnit? ActingUnit { get; init; }
 		public void RenderInteraction(BattleInteractionState interaction) { }
 		public void CommitBattleStateToView(BattleInteractionState interaction) => CommitCount++;
 		public void BeginActionPresentation(BattleInteractionState interaction) => BeginPresentationCount++;
-		public void ToggleAutoBattle() { ToggleAutoCount++; IsAutoBattleEnabled = !IsAutoBattleEnabled; }
+		public void SetAutomation(BattleAutomation automation) { ToggleAutoCount++; Automation = automation; }
 		public void RequestSurrender() => IsSurrenderRequested = true;
-		public BattleUnit AdvanceTimelineToNextAction() => throw new NotSupportedException();
+		public Task<BattleUnit> AdvanceTimelineToNextActionAsync() => throw new NotSupportedException();
 		public BattleTurnPlan DecideAutomatedTurn(BattleUnit actingUnit) => throw new NotSupportedException();
 		public void AppendTurnLog(BattleUnit unit, bool isAutomated) => throw new NotSupportedException();
 		public Task<bool> ExecuteMoveAsync(BattleUnit actingUnit, GridPosition destination) =>

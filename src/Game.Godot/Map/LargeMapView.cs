@@ -109,7 +109,7 @@ public partial class LargeMapView : Control
 		}
 	}
 
-	public void ShowMap(MapEnterResult result)
+	internal void ShowMap(MapEnterResult result, Texture2D? background, bool markersPrepared)
 	{
 		ArgumentNullException.ThrowIfNull(result);
 		if (MarkerScene is null)
@@ -118,24 +118,12 @@ public partial class LargeMapView : Control
 		}
 
 		ResetInputState();
-		SetBackground(result.Map.Picture);
+		SetBackground(background);
 		SetHeroPortrait();
-		ClearChildren(_locations);
-
-		foreach (var location in result.Locations)
+		if (!markersPrepared)
 		{
-			var instance = MarkerScene.Instantiate();
-			if (instance is not LargeMapMarker marker)
-			{
-				instance.QueueFree();
-				throw new InvalidOperationException("Large-map marker scene root must be LargeMapMarker.");
-			}
-
-			var logicalPosition = location.Location.Position is { } position
-				? new Vector2(position.X, position.Y)
-				: Vector2.Zero;
-			marker.Setup(location, logicalPosition);
-			_locations.AddChild(marker);
+			ClearChildren(_locations);
+			foreach (var location in result.Locations) AddMarker(location);
 		}
 
 		Vector2? heroLogicalPosition = result.HeroPosition is { } heroPosition
@@ -143,6 +131,16 @@ public partial class LargeMapView : Control
 			: null;
 		_heroLogicalPosition = heroLogicalPosition ?? Vector2.Zero;
 		ResetView(heroLogicalPosition);
+	}
+
+	internal void AddMarker((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+	{
+		var marker = MarkerScene.Instantiate<LargeMapMarker>();
+		var logicalPosition = location.Location.Position is { } position
+			? new Vector2(position.X, position.Y)
+			: Vector2.Zero;
+		marker.Setup(location, logicalPosition);
+		_locations.AddChild(marker);
 	}
 
 	public void SetTimeDim(float alpha)
@@ -216,9 +214,8 @@ public partial class LargeMapView : Control
 		_tooltipMarker = null;
 	}
 
-	private void SetBackground(string? resourceId)
+	private void SetBackground(Texture2D? texture)
 	{
-		var texture = AssetResolver.LoadTexture(resourceId);
 		_background.Texture = texture;
 		_background.Visible = texture is not null;
 		if (texture is null)

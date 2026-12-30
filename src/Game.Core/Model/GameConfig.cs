@@ -2,6 +2,43 @@ namespace Game.Core.Model;
 
 public sealed class GameConfig
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public GrowthRules Growth { get; private set; } = GrowthRules.Default;
+
+    internal GameConfig WithGrowth(GrowthRules rules)
+    {
+        if (Growth == rules) return this;
+        var copy = (GameConfig)MemberwiseClone();
+        copy.Growth = rules;
+        return copy;
+    }
+
+    private readonly IReadOnlyList<EquipmentSlotDefinition> _equipmentSlots =
+    [
+        new(EquipmentSlotType.Weapon, "武器", Refinable: true),
+        new(EquipmentSlotType.Armor, "防具", Refinable: true),
+        new(EquipmentSlotType.Accessory, "饰品", Refinable: true),
+        new(EquipmentSlotType.Book, "经书", Optional: true),
+        new(EquipmentSlotType.Title, "称号", Optional: true)
+    ];
+
+    public IReadOnlyList<EquipmentSlotDefinition> EquipmentSlots
+    {
+        get => _equipmentSlots;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var ids = new HashSet<EquipmentSlotType>();
+            foreach (var slot in value)
+                if (slot == null || string.IsNullOrWhiteSpace(slot.Id.Id) ||
+                    string.IsNullOrWhiteSpace(slot.Name) || !ids.Add(slot.Id))
+                    throw new ArgumentException("Equipment slots require a unique ID and a name.");
+            _equipmentSlots = value.ToArray();
+        }
+    }
+
+    public EquipmentSlotDefinition? FindSlot(EquipmentSlotType id) => EquipmentSlots.FirstOrDefault(s => s.Id == id);
+
 	[System.Text.Json.Serialization.JsonIgnore]
 	public VoiceCatalog Voices { get; } = new();
 	public BattleVoiceSettings BattleVoice { get; init; } = new();
@@ -20,6 +57,10 @@ public sealed class GameConfig
 	public int MaxExternalSkillCount { get; init; } = 12;
 	public int MaxInternalSkillCount { get; init; } = 8;
 	public int MaxAttribute { get; init; } = 300;
+    public SpecialBattleConfig SpecialBattles { get; init; } = new();
+    public TrainingConfig Training { get; init; } = new();
+    public RandomEnemyConfig RandomEnemies { get; init; } = new();
+
 	public int MiniGameMaxAttribute { get; init; } = 70;
 	public ItemRequirementStatSource ItemRequirementStatSource { get; init; } = ItemRequirementStatSource.Final;
 	public bool MaximizeNewPartyCharacterSkills { get; init; } = true;
@@ -27,15 +68,30 @@ public sealed class GameConfig
 	public int BaseExternalSkillMaxLevel { get; init; } = 10;
 	public int BaseInternalSkillMaxLevel { get; init; } = 10;
 	public int AbsoluteSkillMaxLevel { get; init; } = 20;
+	private int _battleRageLimit = Character.CharacterInstance.MaxBattleRage;
+	public int BattleRageLimit
+	{
+		get => _battleRageLimit;
+		init
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+			_battleRageLimit = value;
+		}
+	}
 	public int MaxHpMp { get; init; } = 10000;
 	public int MaxHpMpPerRound { get; init; } = 1000;
+	public int MaxHpMpPerRoundGrowth { get; init; }
 	public int MaxLevel { get; init; } = 30;
 	public int BattlePlayerTeam { get; init; } = 1;
+	public BattleGridDimensions BattleGrid { get; init; } = BattleGridDimensions.Default;
+	public List<GridPosition> BattleBlockedCells { get; init; } = [];
+	public BattleBoardMargins BattleBoardMargins { get; init; } = new();
 	public double BattleGoldDropChance { get; init; } = 0.005d;
 	public double OrdinaryBattleDropChance { get; init; } = 0.1d;
 	public double HardModeCanzhangDropRate { get; init; } = 0.015d;
 	public double CrazyModeCanzhangDropRate { get; init; } = 0.03d;
 	public double CrazyModeCanzhangDropRatePerRound { get; init; } = 0.005d;
+	public int? CrazyModeCanzhangBaseRateLastRound { get; init; }
 	public double CanzhangMaxHardSkill { get; init; } = 8d;
 	public double CanzhangMaxHardInternalSkill { get; init; } = 8d;
 	public double CanzhangDropRateInternalRate { get; init; } = 2d;
@@ -94,8 +150,33 @@ public sealed class GameConfig
 	public List<string> ZhenlongAccessoryRewardIds { get; init; } = [
 		"橙色灯戒", "铂金戒指", "蓝宝戒指", "水晶护符", "魔神信物", "神奇戒指",
 	];
+	public List<LightnessTrainingRewardTierConfig> LightnessTrainingRewardTiers { get; init; } = [
+		new(5, 9, ["特制鸡腿"], "干得不错，奖你一点小礼物。"),
+		new(10, 13, ["冬虫夏草", "金丝道袍", "阔剑", "精钢拳套", "金刚杵", "柳叶刀"], "太牛了，少侠我对你的敬意如滔滔江水不绝...一点小礼物，不成敬意。"),
+		new(14, 16, ["生生造化丹", "冬虫夏草", "罗汉拳谱", "天山掌法谱", "松风剑法秘籍", "华山剑法秘籍", "三分剑术", "雷震剑法秘籍", "南山刀法谱", "袖箭秘诀", "拂尘秘诀", "蛇鹤八打"], "OMG...少侠我好崇拜你哦。"),
+		new(17, 19, ["生生造化丹", "黑玉断续膏", "君子剑", "淑女剑"], "OMG少侠，你真的是人类么？"),
+		new(20, 22, ["生生造化丹", "黑玉断续膏", "天王保命丹", "乌蚕衣"], "...你已经是God Like了。"),
+		new(23, null, ["生生造化丹", "黑玉断续膏", "天王保命丹", "凌波微步图谱", "天下轻功总诀"], "Oh, S**t！你已经超神了！"),
+	];
+	public List<string> StrengthTrainingItemIds { get; init; } = [
+		"大还丹", "大蟠桃", "冬虫夏草", "九转熊蛇丸", "生生造化丹",
+		"柳叶刀", "金丝道袍", "黄金项链", "血刀", "乌蚕衣",
+	];
 	public List<string> InitialPartyCharacterIds { get; init; } = ["主角"];
 }
+
+public sealed record LightnessTrainingRewardTierConfig(
+	int MinSeconds,
+	int? MaxSeconds,
+	IReadOnlyList<string> ItemIds,
+	string Dialogue)
+{
+	public bool Contains(int seconds) =>
+		seconds >= MinSeconds &&
+		(MaxSeconds is null || seconds <= MaxSeconds.Value);
+}
+
+public sealed record BattleBoardMargins(int? Left = null, int? Right = null, int? Top = null, int? Bottom = null);
 
 public sealed record EquipmentRandomAffixCountWeight(int Count, int Weight);
 

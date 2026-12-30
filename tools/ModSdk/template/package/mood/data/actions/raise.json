@@ -1,0 +1,1 @@
+{"id":"mood.raise","parameters":[{"name":"who","type":"text"}],"steps":[{"call":"field_add('mood.aggression', who, 50)"}]}

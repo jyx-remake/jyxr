@@ -24,6 +24,8 @@ public interface IBattleEffectContext
 
 public interface IBattleAbilityEffectContext
 {
+    GridPosition Aim { get; }
+    BattleSummons Summons { get; }
     BattleUnit Source { get; }
     SkillInstance Skill { get; }
     IReadOnlyList<BattleUnit> Targets { get; }
@@ -63,6 +65,7 @@ public interface IHitConfirmedEffectContext : IBattleEffectContext
 
 public interface IDamageApplicationEffectContext : IBattleEffectContext
 {
+    BattleEffectActions Actions { get; }
     int DamageAmount { get; }
     void CapDamage(int maximum);
     void CancelDamage(bool suppressHitEffects);
@@ -96,6 +99,7 @@ public interface IDefeatPreventionEffectContext : IBattleEffectContext
     bool IsCritical { get; }
     bool IsDefeatPrevented { get; }
     void PreventDefeat(string abilityId);
+    void Revive(string abilityId, int hp, int? mp = null, bool clearBuffs = false);
 }
 
 public interface IDefeatedEffectContext : IBattleEffectContext;

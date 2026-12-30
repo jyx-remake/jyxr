@@ -26,7 +26,8 @@ grow_vertical = 2
 mouse_filter = 2
 expand_mode = 1
 
-[node name="Cross" type="TextureRect" parent="." unique_id=574558454]
+[node name="LauncherButton" type="TextureButton" parent="." unique_id=574558454]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.5
@@ -39,9 +40,11 @@ offset_right = 612.0
 offset_bottom = -162.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("3_cross")
-expand_mode = 1
+pivot_offset = Vector2(124, 124)
+accessibility_name = "返回启动器"
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("3_cross")
+ignore_texture_size = true
 stretch_mode = 5
 
 [node name="Title" type="TextureRect" parent="." unique_id=550980989]

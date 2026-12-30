@@ -18,6 +18,11 @@ internal static class ProjectDataRootResolver
             return ProjectDataRoot.FromPath("/storage/emulated/0/JYXR");
         }
 
-        return ProjectDataRoot.FromPath(Path.GetDirectoryName(OS.GetExecutablePath()) ?? OS.GetUserDataDir());
+        var directory = new DirectoryInfo(Path.GetDirectoryName(OS.GetExecutablePath()) ?? OS.GetUserDataDir());
+        // Keep mods and player data beside the signed .app bundle.
+        if (OS.HasFeature("macos") && directory.Name == "MacOS" &&
+            directory.Parent?.Name == "Contents" && directory.Parent.Parent is { Extension: ".app", Parent: { } root })
+            return ProjectDataRoot.FromPath(root.FullName);
+        return ProjectDataRoot.FromPath(directory.FullName);
     }
 }

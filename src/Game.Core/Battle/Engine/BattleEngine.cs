@@ -1,3 +1,4 @@
+using Game.Core.Engine;
 using Game.Core.Abstractions;
 using Game.Core.Affix;
 using Game.Core.Definitions;
@@ -44,7 +45,7 @@ public sealed partial class BattleEngine
         Func<CharacterInstance, int>? characterMaxLevelResolver = null,
         Func<BattleUnit, bool>? battleExperienceEligibilityResolver = null)
     {
-        _damageCalculator = damageCalculator ?? new BattleDamageCalculator();
+        _damageCalculator = damageCalculator ?? new BattleDamageCalculator(random);
         _damageResolver = new BattleDamageResolver(this);
         _effectExecutor = new BattleEffectExecutor(this);
         _skillExecutor = new BattleSkillExecutor(this, _effectExecutor);
@@ -138,14 +139,6 @@ public sealed partial class BattleEngine
 
     internal IRandomService RandomService => _random;
 
-    private sealed class SharedRandomService : IRandomService
-    {
-        public static SharedRandomService Instance { get; } = new();
-
-        public double NextDouble() => System.Random.Shared.NextDouble();
-
-        public int Next(int minInclusive, int maxExclusive) => System.Random.Shared.Next(minInclusive, maxExclusive);
-    }
 
     private static BuffDefinition MissingBuffResolver(string buffId) =>
         throw new InvalidOperationException($"Battle engine cannot resolve buff '{buffId}'.");

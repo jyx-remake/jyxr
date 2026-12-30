@@ -6,15 +6,21 @@ namespace Game.Godot.UI.Story;
 public partial class StoryDialoguePanel : Control
 {
 	private const double TypewriterCharactersPerSecond = 36d;
+	private const float DesignWidth = 1920f;
+	private const float DesignHeight = 1080f;
+	private const float MaxTextWidth = 1600f;
+	private Control _contentRoot = null!;
+	private NinePatchRect _frame = null!;
+	private bool _frameLoaded;
 	private TaskCompletionSource<bool>? _completionSource;
-	private string _speaker = string.Empty;
-	private string _text = string.Empty;
 	private AvatarBox _avatarBox = null!;
+	private DialoguePortraitView _portraitView = null!;
 	private Label _speakerLabel = null!;
 	private RichTextLabel _contentLabel = null!;
 	private Control _contentViewport = null!;
 	private readonly List<DialoguePage> _pages = [];
 	private int _pageIndex;
+	private int _readingPosition;
 	private Button _skipButton = null!;
 	private bool _isTyping;
 	private bool _isSkipping;
@@ -27,7 +33,10 @@ public partial class StoryDialoguePanel : Control
 
 	public override void _Ready()
 	{
+		_contentRoot = GetNode<Control>("%ContentRoot");
+		_frame = GetNode<NinePatchRect>("%Frame");
 		_avatarBox = GetNode<AvatarBox>("%AvatarBox");
+		_portraitView = GetNode<DialoguePortraitView>("%DialoguePortraitView");
 		_speakerLabel = GetNode<Label>("%SpeakerLabel");
 		_contentLabel = GetNode<RichTextLabel>("%ContentLabel");
 		_contentViewport = GetNode<Control>("%ContentViewport");
@@ -35,7 +44,72 @@ public partial class StoryDialoguePanel : Control
 
 		_skipButton.Pressed += RequestSkip;
 		SetProcess(false);
-		Apply();
+		HidePanel();
+		Resized += UpdateLayout;
+		UpdateLayout();
+	}
+
+	private void UpdateLayout()
+	{
+		var bounds = new Rect2(Vector2.Zero, Size);
+		if (global::Game.Godot.Game.IsMobilePlatform)
+		{
+			Rect2 safeArea = DisplayServer.GetDisplaySafeArea();
+			var safeBounds = bounds.Intersection(GetScreenTransform().AffineInverse() * safeArea);
+			if (safeBounds.HasArea())
+			{
+				bounds = safeBounds;
+			}
+		}
+		if (!bounds.HasArea())
+		{
+			return;
+		}
+
+		// Preserve the original portrait and ornament sizes. Leave 10% of extra width on each side.
+		var scale = Math.Min(bounds.Size.X / DesignWidth, bounds.Size.Y / DesignHeight);
+		var width = DesignWidth + (bounds.Size.X / scale - DesignWidth) * 0.8f;
+		_contentRoot.Scale = Vector2.One * scale;
+		_contentRoot.Size = new Vector2(width, DesignHeight);
+		_contentRoot.Position = new Vector2(bounds.GetCenter().X - width * scale / 2, bounds.End.Y - DesignHeight * scale);
+
+		var textureSize = _frame.Texture.GetSize();
+		_frame.Scale = new Vector2(1888f / textureSize.X, 670f / textureSize.Y);
+		_frame.Size = new Vector2((width - 32f) / _frame.Scale.X, textureSize.Y);
+
+		var textWidth = Math.Min(MaxTextWidth, width - _contentViewport.Position.X - 199f);
+		var localWidth = textWidth / _contentViewport.Scale.X;
+		if (Mathf.IsEqualApprox(localWidth, _contentViewport.Size.X))
+		{
+			return;
+		}
+		_contentViewport.Size = new Vector2(localWidth, _contentViewport.Size.Y);
+		if (Visible && _pages.Count > 0)
+		{
+			ReflowPages();
+		}
+	}
+
+	private void ReflowPages()
+	{
+		var visible = _contentLabel.VisibleCharacters;
+		if (_isTyping)
+		{
+			_readingPosition = Math.Max(_pages[_pageIndex].Start, visible - 1);
+		}
+		BuildPages();
+		// Resizing repeatedly must not advance the reader through the document.
+		_pageIndex = _pages.FindLastIndex(page => page.Start <= _readingPosition);
+		var page = _pages[_pageIndex];
+		_contentLabel.Position = new Vector2(0, -page.Offset);
+		if (!_isTyping || visible >= page.End)
+		{
+			RevealCurrentPage();
+			return;
+		}
+		_typewriterProgress = visible - page.Start;
+		_typewriterTargetCharacters = page.End - page.Start;
+		_contentLabel.VisibleCharacters = visible;
 	}
 
 	public override void _Process(double delta)
@@ -85,9 +159,12 @@ public partial class StoryDialoguePanel : Control
 		}
 	}
 
-	public async Task ShowAsync(string? speaker, string? text, CancellationToken cancellationToken = default)
+	public async Task ShowAsync(
+		DialogueSpeakerPresentation? presentation,
+		string? text,
+		CancellationToken cancellationToken = default)
 	{
-		Configure(speaker, text);
+		Configure(presentation, text);
 		var version = PresentationVersion;
 		try
 		{
@@ -113,11 +190,9 @@ public partial class StoryDialoguePanel : Control
 		}
 	}
 
-	private void Configure(string? speaker, string? text)
+	private void Configure(DialogueSpeakerPresentation? presentation, string? text)
 	{
 		_completionSource?.TrySetCanceled();
-		_speaker = speaker?.Trim() ?? string.Empty;
-		_text = text ?? string.Empty;
 		_completionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		PresentationVersion += 1;
 
@@ -128,12 +203,11 @@ public partial class StoryDialoguePanel : Control
 			return;
 		}
 
-		if (IsInsideTree())
+		if (presentation is not null)
 		{
-			Apply();
+			Apply(presentation, text ?? string.Empty);
+			Show();
 		}
-
-		Show();
 	}
 
 	private async Task AwaitCompletionAsync(CancellationToken cancellationToken = default)
@@ -155,21 +229,36 @@ public partial class StoryDialoguePanel : Control
 		await completion.Task;
 	}
 
-	private void Apply()
+	private void Apply(DialogueSpeakerPresentation presentation, string text)
 	{
-		if (!IsInsideTree())
+		// The runtime mounts the UI before Game.Initialize. Resolve the active MOD on first use.
+		if (!_frameLoaded)
 		{
-			return;
+			var texture = AssetResolver.LoadTexture("misc/dialogue_frame") ?? _frame.Texture;
+			_frame.Texture = texture;
+			_frame.PatchMarginLeft = Mathf.RoundToInt(texture.GetWidth() * 0.45f);
+			_frame.PatchMarginRight = Mathf.RoundToInt(texture.GetWidth() * 0.35f);
+			_frameLoaded = true;
+		}
+		UpdateLayout();
+		var hasSpeaker = !string.IsNullOrWhiteSpace(presentation.DisplayName);
+
+		if (presentation.StandingPortrait is not null)
+		{
+			_avatarBox.Visible = false;
+			_avatarBox.SetAvatarTexture(null);
+			_portraitView.ShowPortrait(presentation.StandingPortrait, instant: Skipping);
+		}
+		else
+		{
+			_portraitView.Clear();
+			_avatarBox.Visible = presentation.AvatarTexture is not null;
+			_avatarBox.SetAvatarTexture(presentation.AvatarTexture);
 		}
 
-		var (displayName, portrait) = AssetResolver.ResolveSpeakerPresentation(_speaker);
-		var hasSpeaker = !string.IsNullOrWhiteSpace(displayName);
-
-		_avatarBox.Visible = portrait is not null;
-		_avatarBox.SetAvatarTexture(portrait);
 		_speakerLabel.Visible = hasSpeaker;
-		_speakerLabel.Text = displayName;
-		_contentLabel.Text = _text;
+		_speakerLabel.Text = presentation.DisplayName;
+		_contentLabel.Text = text;
 		_skipButton.Text = "跳过";
 		BuildPages();
 		ShowPage(0);
@@ -214,6 +303,7 @@ public partial class StoryDialoguePanel : Control
 	private void ShowPage(int index)
 	{
 		_pageIndex = index;
+		_readingPosition = _pages[index].Start;
 		_contentLabel.Position = new Vector2(0, -_pages[index].Offset);
 
 		if (_completionSource is null || _pages[index].End == _pages[index].Start)
@@ -321,6 +411,7 @@ public partial class StoryDialoguePanel : Control
 	{
 		RevealCurrentPage();
 		Hide();
+		_portraitView.Clear();
 		_avatarBox.SetAvatarTexture(null);
 	}
 }

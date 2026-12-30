@@ -32,16 +32,11 @@ public sealed class DamageSkillAiScorer : IBattleSkillAiScorer
             var estimate = _damageEstimator.Estimate(context.Source, target, context.Skill);
             if (estimate.IsEnemy)
             {
-                enemyDamage += estimate.Damage;
-                if (estimate.Damage > 0)
-                {
-                    enemyHitCount++;
-                }
-
-                if (estimate.IsKill)
-                {
-                    enemyKills++;
-                }
+                var plan = DamageAllocation.Preview(context.State, context.Source, target, context.Targets, estimate.Damage);
+                enemyDamage += plan.Amount + plan.SecondaryAmount;
+                if (plan.Amount > 0) enemyHitCount++;
+                if (plan.Amount >= plan.Recipient.Hp) enemyKills++;
+                if (plan.Secondary is { } secondary && plan.SecondaryAmount >= secondary.Hp) enemyKills++;
             }
             else
             {

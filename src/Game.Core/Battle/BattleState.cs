@@ -5,6 +5,28 @@ namespace Game.Core.Battle;
 public sealed class BattleState
 {
     private readonly List<BattleUnit> _units;
+    internal Dictionary<(string Unit, string Key), int> Variables { get; } = [];
+    public int ReadUnitVariable(BattleUnit unit, string key)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (!_units.Contains(unit)) throw new InvalidOperationException("Unit belongs to another battle.");
+        return Variables.GetValueOrDefault((unit.Id, key));
+    }
+
+    public BattleActionPolicy ActionPolicy { get; init; } = BattleActionScope.Allow;
+    public IBattleFormula Formula { get; init; } = StandardBattleFormula.Default;
+    public BattleEffectServices? EffectServices { internal get; init; }
+
+    internal void AddSummon(BattleUnit unit)
+    {
+        if (!Grid.IsWalkable(unit.Position) || IsOccupied(unit.Position) || TryGetUnit(unit.Id) != null)
+            throw new InvalidOperationException("Invalid summoned unit placement.");
+        unit.Rules = Rules;
+        unit.BindProjectionResolver(ProjectionResolver);
+        _units.Add(unit);
+        AddMessage(new BattleFact(BattleFactKind.UnitSummoned, unit.Id, detail: unit.Character.Definition.Id));
+    }
     private List<BattleMessage>? _commandMessages;
     private int _commandDepth;
     private int _effectDepth;
@@ -13,14 +35,20 @@ public sealed class BattleState
     public BattleState(
         BattleGrid grid,
         IEnumerable<BattleUnit> units,
-        BattleRuleSettings? ruleSettings = null)
+        BattleRuleSettings? ruleSettings = null,
+        BattleRuleSet? rules = null, string battleId = "", IModFieldReader? fields = null,
+        Action<string>? warn = null)
     {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(units);
 
+        BattleId = battleId ?? string.Empty;
+        Rules = new(this, rules, BattleId, fields, warn);
         Grid = grid;
+        TargetPolicy = rules?.TargetFactory?.Invoke();
         RuleSettings = ruleSettings ?? BattleRuleSettings.Neutral;
         _units = units.ToList();
+        InitialUnits = _units.ToArray();
         if (_units.Count == 0)
         {
             throw new ArgumentException("Battle must contain at least one unit.", nameof(units));
@@ -47,9 +75,16 @@ public sealed class BattleState
         ProjectionResolver = new BattleEffectProjectionResolver(this);
         foreach (var unit in _units)
         {
+            unit.Rules = Rules;
             unit.BindProjectionResolver(ProjectionResolver);
         }
     }
+
+    internal BattleRulePipeline Rules { get; }
+
+    public string BattleId { get; }
+
+    public IBattleTargetPolicy? TargetPolicy { get; }
 
     public BattleGrid Grid { get; }
 
@@ -59,6 +94,7 @@ public sealed class BattleState
 
     public BattleEffectProjectionResolver ProjectionResolver { get; }
 
+    public IReadOnlyList<BattleUnit> InitialUnits { get; }
     public IReadOnlyList<BattleUnit> Units => _units;
 
     public BattleActionContext? CurrentAction { get; internal set; }

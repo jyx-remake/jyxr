@@ -18,6 +18,195 @@ public sealed class ModSystemTests
 
     private static string PrimaryModDataPath => Path.Combine(PrimaryModDirectoryPath, "data");
 
+    [Theory]
+    [InlineData("randomEnemies", """{"templateIds":[]}""")]
+    [InlineData("randomEnemies", """{"femaleOnlyTalentIds":["x"],"excludedFemaleTalentIds":["x"]}""")]
+    [InlineData("specialBattles", """{"arenaPrefix":""}""")]
+    [InlineData("training", """{"stages":[{"storyId":"start","levelLimit":0}]}""")]
+    public void RejectInvalidActivitySettings(string section, string value)
+    {
+        var primary = CreateTestPrimaryModDirectory();
+        var path = Path.Combine(primary, "data", "game-config.json");
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        config[section] = JsonNode.Parse(value);
+        File.WriteAllText(path, config.ToJsonString());
+        Assert.Contains("gameConfig." + section, Assert.Throws<InvalidOperationException>(() =>
+            new JsonContentLoader().LoadModContent([new("test-base", primary, true)])).Message);
+    }
+
+    [Fact]
+    public void BattleBoardMargins_MergePerSideWithoutChangingGrid()
+    {
+        var primary = CreateTestPrimaryModDirectory();
+        var path = Path.Combine(primary, "data", "game-config.json");
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        var loader = new JsonContentLoader();
+        Assert.Equal(new BattleBoardMargins(), loader.LoadModContent([new("test-base", primary, true)]).Config.BattleBoardMargins);
+        config["battleBoardMargins"] = JsonNode.Parse("""{"top":220,"left":0}""");
+        File.WriteAllText(path, config.ToJsonString());
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+        {"format":2,"operations":[{"op":"merge","target":{"kind":"gameConfig"},"value":{"battleBoardMargins":{"top":190,"bottom":12}}}]}
+        """);
+        var loaded = loader.LoadModContent([
+            new("test-base", primary, true), new("layout", addon, false, ["test-base"])
+        ]);
+        Assert.Equal(new BattleBoardMargins(0, null, 190, 12), loaded.Config.BattleBoardMargins);
+        Assert.Equal(BattleGridDimensions.Default, loaded.Config.BattleGrid);
+    }
+
+    [Theory]
+    [InlineData("left", -1)]
+    [InlineData("right", 601)]
+    [InlineData("top", 481)]
+    [InlineData("bottom", 321)]
+    public void BattleBoardMargins_RejectInvalidInsets(string side, int value)
+    {
+        var primary = CreateTestPrimaryModDirectory();
+        var path = Path.Combine(primary, "data", "game-config.json");
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        config["battleBoardMargins"] = new JsonObject { [side] = value };
+        File.WriteAllText(path, config.ToJsonString());
+        Assert.Contains("gameConfig.battleBoardMargins", Assert.Throws<InvalidOperationException>(() =>
+            new JsonContentLoader().LoadModContent([new("test-base", primary, true)])).Message);
+    }
+
+    [Fact]
+    public void ModContentLoader_ValidatesBattleGridDimensionsAndParticipantBounds()
+    {
+        var primary = CreateTestPrimaryModDirectory();
+        var configPath = Path.Combine(primary, "data", "game-config.json");
+        var battlesPath = Path.Combine(primary, "data", "battles.json");
+
+        // Invalid gameConfig.battleGrid is rejected.
+        var configNode = JsonNode.Parse(File.ReadAllText(configPath))!.AsObject();
+        configNode["battleGrid"] = JsonNode.Parse("""{"width":0,"height":6}""");
+        File.WriteAllText(configPath, configNode.ToJsonString());
+        Assert.Contains("gameConfig.battleGrid", Assert.Throws<InvalidOperationException>(() =>
+            new JsonContentLoader().LoadModContent([new("test-base", primary, true)])).Message);
+
+        configNode["battleGrid"] = JsonNode.Parse("""{"width":33,"height":4}""");
+        File.WriteAllText(configPath, configNode.ToJsonString());
+        Assert.Contains("gameConfig.battleGrid", Assert.Throws<InvalidOperationException>(() =>
+            new JsonContentLoader().LoadModContent([new("test-base", primary, true)])).Message);
+
+        // Default 11x4 rejects (11, 0).
+        configNode.Remove("battleGrid");
+        File.WriteAllText(configPath, configNode.ToJsonString());
+        var battles = JsonNode.Parse(File.ReadAllText(battlesPath))!.AsArray();
+        var battle = battles[0]!.AsObject();
+        battle["participants"] = JsonNode.Parse("""[{"position":{"x":14,"y":5},"team":1,"facing":1,"characterId":"ally_warrior"}]""");
+        File.WriteAllText(battlesPath, battles.ToJsonString());
+        Assert.Contains("11x4", Assert.Throws<InvalidOperationException>(() =>
+            new JsonContentLoader().LoadModContent([new("test-base", primary, true)])).Message);
+
+        // Addon gameConfig merge patch upgrading battleGrid to 15x6 makes (14, 5) valid.
+        var addon = CreateSparseAddonDirectory();
+        WritePatch(addon, """
+        {"format":2,"operations":[{"op":"merge","target":{"kind":"gameConfig"},"value":{"battleGrid":{"width":15,"height":6}}}]}
+        """);
+        var upgraded = new JsonContentLoader().LoadModContent([
+            new("test-base", primary, true),
+            new("wide-addon", addon, false, ["test-base"])
+        ]);
+        Assert.Equal(new BattleGridDimensions(15, 6), upgraded.Config.BattleGrid);
+
+        // Per-battle grid override shrinking back to 11x4 rejects (14, 5).
+        battle["grid"] = JsonNode.Parse("""{"width":11,"height":4}""");
+        File.WriteAllText(battlesPath, battles.ToJsonString());
+        Assert.Contains("11x4", Assert.Throws<InvalidOperationException>(() =>
+            new JsonContentLoader().LoadModContent([
+                new("test-base", primary, true),
+                new("wide-addon", addon, false, ["test-base"])
+            ])).Message);
+    }
+
+    [Fact]
+    public void SharedFieldsRequireDependenciesAndRestrictWritesToTheirOwners()
+    {
+        var owner = CreateSparseAddonDirectory();
+        var other = CreateSparseAddonDirectory();
+        var fields = Directory.CreateDirectory(Path.Combine(owner, "data", "fields"));
+        File.WriteAllText(Path.Combine(fields.FullName, "demo.json"), """
+        [
+          {"id":"demo.private","type":"bool","target":"run","default":false},
+          {"id":"demo.shared","type":"number","target":"run","default":0,"access":"publicRead"}
+        ]
+        """);
+        LoadedModContent Load(params string[] dependencies) => new JsonContentLoader().LoadModContent([
+            new("test-base", PrimaryModDirectoryPath, true), new("demo", owner, false),
+            new("visitor", other, false, dependencies)
+        ]);
+        WriteStory(other, "visit.story", "# visit\nif field_number('demo.shared','run') > 0\n  return");
+        Assert.Contains("visitor", Assert.Throws<ContentLoadException>(() => Load()).Message);
+        Assert.Equal(2, Load("demo").Repository.Extensions.Fields.Count);
+        WriteStory(other, "visit.story", "# visit\nif field_bool('demo.private','run')\n  return");
+        Assert.Contains("demo.private", Assert.Throws<ContentLoadException>(() => Load("demo")).Message);
+        WriteStory(other, "visit.story", "# visit\nfield_add('demo.shared','run',1)");
+        Assert.Contains("demo.shared", Assert.Throws<ContentLoadException>(() => Load("demo")).Message);
+        WriteStory(other, "visit.story", "# visit\nreturn");
+        WritePatch(other, """
+        {"format":2,"operations":[{"op":"merge","target":{"kind":"field","id":"demo.private"},"value":{"access":"publicRead"}}]}
+        """);
+        Assert.Contains("protected field", Assert.Throws<ContentLoadException>(() => Load("demo")).Message);
+    }
+
+    [Theory]
+    [InlineData("""{"op":"remove","target":{"kind":"field","id":"owner.n"}}""")]
+    [InlineData("""{"op":"set","target":{"kind":"field","id":"owner.n"},"path":["max"],"value":5}""")]
+    [InlineData("""{"op":"merge","target":{"kind":"field","id":"owner.n"},"value":{"default":4}}""")]
+    public void FieldSchemaCannotBeRemovedOrRedefinedByDependentAddon(string operation)
+    {
+        var owner = CreateSparseAddonDirectory();
+        var other = CreateSparseAddonDirectory();
+        var fields = Directory.CreateDirectory(Path.Combine(owner, "data", "fields"));
+        File.WriteAllText(Path.Combine(fields.FullName, "n.json"),
+            """{"id":"owner.n","type":"number","target":"run","default":0,"max":10}""");
+        WritePatch(other, $$"""{"format":2,"operations":[{{operation}}]}""");
+        var error = Assert.Throws<ContentLoadException>(() => new JsonContentLoader().LoadModContent([
+            new("test-base", PrimaryModDirectoryPath, true), new("owner", owner, false),
+            new("visitor", other, false, ["owner"])
+        ]));
+        Assert.Contains("protected field", error.Message);
+    }
+
+    [Fact]
+    public void ViewPatchUsesTheWriterOfEachValueAfterReordering()
+    {
+        var owner = CreateSparseAddonDirectory();
+        var other = CreateSparseAddonDirectory();
+        void Define(string directory, string json)
+        {
+            var data = Directory.CreateDirectory(Path.Combine(owner, "data", directory));
+            File.WriteAllText(Path.Combine(data.FullName, "test.json"), json);
+        }
+        Define("fields", """{"id":"owner.secret","type":"bool","target":"run","default":false}""");
+        Define("collections", """{"id":"owner.rows","entries":[{"id":"a","name":"A"}]}""");
+        Define("views", """
+        {"id":"owner.view","template":"list","source":"character","slot":"hero.adventure","title":"title",
+         "columns":[{"label":"private","value":"field_bool('owner.secret','run')"}]}
+        """);
+        LoadedModContent Load(string operation)
+        {
+            WritePatch(other, $$"""{"format":2,"operations":[{{operation}}]}""");
+            return new JsonContentLoader().LoadModContent([
+                new("test-base", PrimaryModDirectoryPath, true), new("owner", owner, false),
+                new("visitor", other, false, [])
+            ]);
+        }
+        var view = Load("""
+        {"op":"merge","target":{"kind":"view","id":"owner.view"},"value":{"title":"field_bool('owner.secret','run')"}}
+        """);
+        Assert.Equal("field_bool('owner.secret','run')", Assert.Single(view.Repository.Extensions.Views).Title);
+        Assert.Contains("visitor", Assert.Throws<ContentLoadException>(() => Load("""
+        {"op":"prepend","target":{"kind":"view","id":"owner.view"},"path":["columns"],
+         "values":[{"label":"copy","value":"field_bool('owner.secret','run')"}]}
+        """)).Message);
+        Assert.Contains("visitor", Assert.Throws<ContentLoadException>(() => Load("""
+        {"op":"merge","target":{"kind":"view","id":"owner.view"},"value":{"source":"owner.rows"}}
+        """)).Message);
+    }
+
     [Fact]
     public void QuestAddonUsesNestedDirectoryAndPatchWithFinalReferenceValidation()
     {
@@ -217,6 +406,48 @@ public sealed class ModSystemTests
         var loadout = new ModLoadoutResolver([addon, primary, dependency]).Resolve("base", ["addon"]);
 
         Assert.Equal(["base", "dependency", "addon"], loadout.ModsInLoadOrder.Select(static mod => mod.ModId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CompatibleGameSatisfiesDependenciesWithoutLoadingAnotherGame(bool installed)
+    {
+        var root = CreateTempProjectDataRoot();
+        var directory = Path.Combine(root.ModsDirectoryPath, "edition");
+        Directory.CreateDirectory(Path.Combine(directory, "data"));
+        File.WriteAllText(Path.Combine(directory, "mod.json"), """
+            {"id":"edition","name":"Edition","version":"1","type":"game","dependencies":[],
+             "saveImpact":"structural","compatibleGameIds":["base"],"includedAddons":["guide"]}
+            """);
+        var primary = Assert.Single(new ModRegistry(root).DiscoverMods());
+        var addon = CreateContext(root, "addon", ModType.Addon, ["base"]);
+        var guide = CreateContext(root, "guide", ModType.Addon, ["base"]);
+        var dependent = CreateContext(root, "dependent", ModType.Addon, ["guide"]);
+        var mods = new List<ModContext> { primary, addon, guide, dependent };
+        if (installed) mods.Add(CreateContext(root, "base", ModType.Game));
+        var resolver = new ModLoadoutResolver(mods);
+        var loadout = resolver.Resolve("edition", ["addon"]);
+        Assert.Equal(["edition", "addon"], loadout.ModsInLoadOrder.Select(mod => mod.ModId));
+        Assert.Equal(["edition"], loadout.GetContentDependencies(addon));
+        Assert.Throws<InvalidOperationException>(() => resolver.Resolve("edition", ["guide"]));
+        Assert.Throws<InvalidOperationException>(() => resolver.Resolve("edition", ["dependent"]));
+        if (installed)
+            Assert.Equal(guide, Assert.Single(resolver.Resolve("base", ["guide"]).AddonMods));
+    }
+
+    [Fact]
+    public void CompatibleIdsCannotMaskAddonsOrOverlapIncludedIds()
+    {
+        var root = CreateTempProjectDataRoot();
+        var game = CreateContext(root, "game", ModType.Game);
+        var primary = game with { Manifest = game.Manifest with { CompatibleGameIds = ["base"] } };
+        var addon = CreateContext(root, "addon", ModType.Addon, ["base"]);
+        var collision = CreateContext(root, "base", ModType.Addon);
+        Assert.Throws<InvalidOperationException>(() =>
+            new ModLoadoutResolver([primary, addon, collision]).Resolve("game", ["addon"]));
+        Assert.Throws<InvalidOperationException>(() => (primary.Manifest with { IncludedAddons = ["base"] }).Validate());
+        Assert.Throws<InvalidOperationException>(() => (addon.Manifest with { CompatibleGameIds = ["other"] }).Validate());
     }
 
     [Fact]

@@ -11,7 +11,8 @@ public abstract record Step;
 public sealed record DialogueStep(
     string Speaker,
     string Text,
-    string? VoiceId = null) : Step;
+    string? VoiceId = null,
+    string? Expression = null) : Step;
 
 public sealed record CommandStep(
     ParsedCall Call) : Step;
