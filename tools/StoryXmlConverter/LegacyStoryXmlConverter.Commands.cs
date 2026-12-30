@@ -233,7 +233,9 @@ public static partial class LegacyStoryXmlConverter
             {
                 "should_finish" => $"story_completed({Text(0)})",
                 "should_not_finish" => $"not story_completed({Text(0)})",
+                "should_finish_more_than" => $"story_completed_count({Text(0)}) >= {Numeric(1)}",
                 "follow_story" => $"last_story_is({Text(0)})",
+                "has_nick" => $"has_achievement({Text(0)})",
                 "have_item" or "has_item" => $"item_count({Text(0)}) >= {(args.Length > 1 ? Numeric(1) : "1")}",
                 "not_have_item" => $"item_count({Text(0)}) == 0",
                 "have_money" => $"silver >= {Numeric(0)}",

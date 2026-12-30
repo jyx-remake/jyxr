@@ -1,4 +1,5 @@
 using Game.Application.Mods;
+using Game.Godot.UI.Battle;
 using Godot;
 using GodotFileAccess = global::Godot.FileAccess;
 
@@ -37,6 +38,22 @@ internal sealed class ModLauncherRuntime(ProjectDataRoot dataRoot)
 	public void Start(ModLoadout loadout, SceneTree tree)
 	{
 		GameRuntimeBootstrap.Initialize(loadout, tree);
+		if (OS.GetCmdlineUserArgs().Contains("--battle-preview") &&
+			Game.Session.RuntimeServices.TryGet<IBattlePreview>(out var preview))
+		{
+			var root = new Control { Name = "BattlePreview" };
+			root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+			var board = Resources.AssetResolver.LoadBattleBoard().Instantiate<BattleBoardView>();
+			root.AddChild(board);
+			root.Ready += () => preview.Open(root, board);
+			var error = tree.ChangeSceneToNode(root);
+			if (error != Error.Ok)
+			{
+				root.Free();
+				throw new InvalidOperationException($"Cannot start battle preview: {error}");
+			}
+			return;
+		}
 		_settings.Save(new LauncherSettingsRecord(
 			LauncherSettingsRecord.CurrentVersion,
 			loadout.PrimaryMod.ModId,

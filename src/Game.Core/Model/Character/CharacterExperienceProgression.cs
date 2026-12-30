@@ -29,19 +29,21 @@ public static class CharacterExperienceProgression
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLevel, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(levelUpGrantedStatPoints);
 
-        var addedExperience = ExperienceGainPolicy.Resolve(character, experience);
+        var rules = character.Growth.Character;
+        var addedExperience = rules.Gain(character, experience);
+        ArgumentOutOfRangeException.ThrowIfNegative(addedExperience);
         var oldLevel = character.Level;
-        character.GrantExperience(addedExperience);
 
         var resolvedLevel = Math.Max(
             oldLevel,
-            CharacterLevelProgression.ResolveLevel(character.Experience, maxLevel));
+            CharacterLevelProgression.ResolveLevel(checked(character.Experience + addedExperience), maxLevel, rules));
         if (resolvedLevel > oldLevel)
         {
             ApplyLevelUps(character, oldLevel, resolvedLevel, growTemplateResolver(), levelUpGrantedStatPoints);
             character.RebuildSnapshot();
         }
 
+        character.GrantExperience(addedExperience);
         return new CharacterExperienceChange(character, addedExperience, oldLevel, character.Level);
     }
 
@@ -68,24 +70,26 @@ public static class CharacterExperienceProgression
         GrowTemplateDefinition growTemplate,
         int levelUpGrantedStatPoints)
     {
-        for (var currentLevel = oldLevel + 1; currentLevel <= newLevel; currentLevel += 1)
+        var baseline = new LevelReward(growTemplate.StatGrowth, levelUpGrantedStatPoints);
+        var points = character.UnspentStatPoints;
+        var stats = new Dictionary<StatType, int>();
+        for (var level = oldLevel + 1; level <= newLevel; level++)
         {
-            character.SetLevel(currentLevel);
-            ApplyStatGrowth(character, growTemplate);
-            character.GrantStatPoints(levelUpGrantedStatPoints);
-        }
-    }
-
-    private static void ApplyStatGrowth(CharacterInstance character, GrowTemplateDefinition growTemplate)
-    {
-        foreach (var (statType, delta) in growTemplate.StatGrowth)
-        {
-            if (delta == 0 || statType == StatType.Wuxue)
+            var reward = character.Growth.Character.Reward(character.Id, level, baseline);
+            ArgumentOutOfRangeException.ThrowIfNegative(reward.Points);
+            points = checked(points + reward.Points);
+            foreach (var (stat, delta) in reward.Stats)
             {
-                continue;
+                if (delta == 0 || stat == StatType.Wuxue) continue;
+                var value = checked(stats.GetValueOrDefault(stat, character.BaseStats.GetValueOrDefault(stat)) + delta);
+                if (value < 0) throw new InvalidOperationException($"Base stat '{stat}' cannot be less than zero.");
+                stats[stat] = value;
             }
-
-            character.AddBaseStat(statType, delta);
         }
+
+        character.SetLevel(newLevel);
+        character.SetUnspentStatPoints(points);
+        foreach (var (stat, value) in stats)
+            character.AddBaseStat(stat, value - character.BaseStats.GetValueOrDefault(stat));
     }
 }

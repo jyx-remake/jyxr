@@ -14,6 +14,12 @@ public sealed record BattleDefinition
 
     public double ExperienceMultiplier { get; init; } = 1d;
 
+    public BattleGridDimensions? Grid { get; init; }
+
+    public IReadOnlyList<GridPosition>? BlockedCells { get; init; }
+
+    public bool TrainingMode { get; init; }
+
     public IReadOnlyList<string> RequiredCharacterIds { get; init; } = [];
 
     public IReadOnlyList<BattleParticipantDefinition> Participants { get; init; } = [];

@@ -12,6 +12,7 @@ public enum BattleHookExecutionMode
 }
 
 public sealed class BattleHookContext :
+    IBattleMutationContext,
     IBattleEffectContext,
     IDamageCalculationEffectContext,
     IHitResultEffectContext,
@@ -74,6 +75,10 @@ public sealed class BattleHookContext :
     public BattleBuffInstance? Buff { get; internal set; }
 
     public SkillInstance? Skill { get; internal set; }
+    public GridPosition? Aim { get; internal set; }
+    public IReadOnlyList<BattleUnit> CastTargets { get; internal set; } = [];
+    public BattleEffectActions Actions => !IsPreview && State.CurrentExecutionScope != null
+        ? new(this) : throw new InvalidOperationException("Battle mutations require an executing effect.");
 
     public BattleDamageCalculationContext? DamageCalculation { get; internal set; }
 
@@ -270,6 +275,24 @@ public sealed class BattleHookContext :
             Unit.Id,
             Timing,
             detail: detail));
+    }
+
+    public void Revive(string abilityId, int hp, int? mp = null, bool clearBuffs = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(abilityId);
+        ArgumentOutOfRangeException.ThrowIfLessThan(hp, 1);
+        if (mp < 0) throw new ArgumentOutOfRangeException(nameof(mp));
+        if (IsPreview || Timing != HookTiming.BeforeDefeated || IsDefeatPrevented || Unit.IsAlive)
+            throw new InvalidOperationException("Revival requires a pending defeat.");
+        Unit.RestoreHp(hp);
+        if (mp is int value)
+        {
+            if (value > Unit.Mp) Unit.RestoreMp(value - Unit.Mp);
+            else Unit.DamageMp(Unit.Mp - value);
+        }
+        PreventDefeat(abilityId);
+        Unit.RecordAbilityUsage(abilityId);
+        if (clearBuffs) Engine.BuffResolver.Remove(State, Unit, Unit, _ => true, Timing);
     }
 
     public void PreventDefeat(string abilityId)

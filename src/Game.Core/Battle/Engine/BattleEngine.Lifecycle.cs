@@ -12,7 +12,7 @@ public sealed partial class BattleEngine
             return BattleCommandResult<BattleState>.Succeeded(state, command.Messages);
 
         state.HasStarted = true;
-        foreach (var unit in state.Units.Where(static unit => unit.IsAlive))
+        foreach (var unit in state.Units.Where(static unit => unit.IsAlive).ToArray())
         {
             TriggerHooks(state, HookTiming.OnBattleStart, unit);
         }

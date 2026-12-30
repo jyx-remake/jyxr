@@ -37,6 +37,7 @@ public sealed record QuestStage : QuestDestination
     public string? TimeKey { get; init; }
     public string? JournalText { get; init; }
     public bool InJournal { get; init; } = true;
+    public bool InBook { get; init; } = true;
     public IReadOnlyList<string> CharacterIds { get; init; } = [];
     public IReadOnlyList<QuestHint> Hints { get; init; } = [];
     public IReadOnlyList<QuestObjective> Objectives { get; init; } = [];

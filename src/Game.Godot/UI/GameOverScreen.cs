@@ -61,7 +61,7 @@ public partial class GameOverScreen : Control
 		UIRoot.Instance.ShowSaveSlotSelectionPanel(SaveSlotPanelMode.Load);
 	}
 
-	private void OnExitPressed() => GetTree().Quit();
+	private void OnExitPressed() => GameRuntimeBootstrap.RequestQuit(GetTree());
 
 	private void OnSaveLoaded(SaveLoadedEvent _)
 	{

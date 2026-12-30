@@ -31,12 +31,15 @@ public sealed partial class JsonContentLoader
             ["skill_hard"] = ExpressionValueKind.Number,
         };
 
-    private static void ValidateRepository(InMemoryContentRepository repository)
+    private static void ValidateRepository(
+        InMemoryContentRepository repository,
+        BattleGridDimensions? defaultBattleGrid = null,
+        IReadOnlyList<GridPosition>? defaultBattleBlockedCells = null)
     {
         ValidateResources(repository);
         ValidateMediaReferences(repository);
         ValidateCharacters(repository);
-        ValidateBattles(repository);
+        ValidateBattles(repository, defaultBattleGrid, defaultBattleBlockedCells);
         ValidateBattleHookAffixes(repository);
         ValidateScopedBattleEffects(repository);
         ValidateSkillBuffs(repository);
@@ -137,6 +140,11 @@ public sealed partial class JsonContentLoader
         {
             ValidateOptionalMediaReference(character.Portrait, MediaAssetKind.Texture,
                 $"Character '{character.Id}' portrait", repository);
+            if (character.StandingPortrait is not null)
+            {
+                ValidateStandingPortrait(character.StandingPortrait,
+                    $"Character '{character.Id}' standingPortrait", repository);
+            }
         }
 
         foreach (var item in repository.Items.Values)
@@ -266,6 +274,88 @@ public sealed partial class JsonContentLoader
         }
 
         ValidateRequiredMediaReference(reference, assetKind, owner, repository);
+    }
+
+    private static void ValidateStandingPortrait(
+        StandingPortraitDefinition definition,
+        string owner,
+        InMemoryContentRepository repository)
+    {
+        ValidateStandingPortraitSpec(
+            definition.Asset,
+            definition.Kind,
+            definition.Sheet,
+            definition.Offset,
+            definition.Scale,
+            owner,
+            repository);
+
+        if (definition.Expressions is null)
+        {
+            return;
+        }
+
+        foreach (var (expressionKey, variant) in definition.Expressions)
+        {
+            Ensure(!string.IsNullOrWhiteSpace(expressionKey),
+                $"{owner} has an empty expression key.");
+            Ensure(variant is not null,
+                $"{owner} expression '{expressionKey}' cannot be null.");
+            ValidateStandingPortraitSpec(
+                variant!.Asset,
+                variant.Kind,
+                variant.Sheet,
+                variant.Offset,
+                variant.Scale ?? definition.Scale,
+                $"{owner} expression '{expressionKey}'",
+                repository);
+        }
+    }
+
+    private static void ValidateStandingPortraitSpec(
+        string? asset,
+        StandingPortraitKind? kind,
+        StandingPortraitSheetDefinition? sheet,
+        IReadOnlyList<double>? offset,
+        double scale,
+        string owner,
+        InMemoryContentRepository repository)
+    {
+        Ensure(!string.IsNullOrWhiteSpace(asset), $"{owner} asset is empty.");
+        var effectiveKind = StandingPortraitDefinition.ResolveEffectiveKind(asset!, kind, sheet);
+        if (effectiveKind == StandingPortraitKind.Scene)
+        {
+            var sceneError = StandingPortraitConventionResolver.ValidateSceneReference(asset);
+            Ensure(sceneError is null, $"{owner} scene asset is invalid: {sceneError}");
+        }
+        else
+        {
+            ValidateRequiredMediaReference(asset, MediaAssetKind.Texture, $"{owner} asset", repository);
+        }
+
+        Ensure(double.IsFinite(scale) && scale > 0d && scale <= 10d,
+            $"{owner} scale '{scale}' must be finite and within (0, 10].");
+
+        if (offset is not null)
+        {
+            Ensure(offset.Count == 2 && double.IsFinite(offset[0]) && double.IsFinite(offset[1]),
+                $"{owner} offset must contain exactly 2 finite numbers.");
+        }
+
+        Ensure(sheet is null || effectiveKind == StandingPortraitKind.SpriteSheet,
+            $"{owner} sheet metadata requires kind 'SpriteSheet'.");
+        if (effectiveKind == StandingPortraitKind.SpriteSheet)
+        {
+            Ensure(sheet is not null, $"{owner} with kind 'SpriteSheet' requires 'sheet' metadata.");
+            Ensure(sheet!.Columns >= 1, $"{owner} sheet columns must be >= 1.");
+            Ensure(sheet.Rows >= 1, $"{owner} sheet rows must be >= 1.");
+            var maxFrames = (long)sheet.Columns * sheet.Rows;
+            Ensure(maxFrames <= int.MaxValue, $"{owner} sheet has too many cells.");
+            Ensure(sheet.FrameCount >= 0 && sheet.FrameCount <= maxFrames,
+                $"{owner} sheet frameCount '{sheet.FrameCount}' must be between 0 and {maxFrames}.");
+            Ensure(double.IsFinite(sheet.Fps) && sheet.Fps > 0d,
+                $"{owner} sheet fps '{sheet.Fps}' must be finite and > 0.");
+        }
     }
 
     private static void ValidateRequiredMediaReference(
@@ -540,15 +630,51 @@ public sealed partial class JsonContentLoader
             $"SpecialSkill '{skill.Id}' speech speaker must be owner.");
     }
 
-    private static void ValidateBattles(InMemoryContentRepository repository)
+    private static void ValidateBattles(
+        InMemoryContentRepository repository,
+        BattleGridDimensions? defaultBattleGrid = null,
+        IReadOnlyList<GridPosition>? defaultBattleBlockedCells = null)
     {
         foreach (var battle in repository.Battles.Values)
         {
+            if (battle.Grid is { } explicitGrid)
+            {
+                Ensure(explicitGrid.IsValid,
+                    $"Battle '{battle.Id}' grid {explicitGrid.Width}x{explicitGrid.Height} requires width in " +
+                    $"[{BattleGridDimensions.MinWidth},{BattleGridDimensions.MaxWidth}] and height in " +
+                    $"[{BattleGridDimensions.MinHeight},{BattleGridDimensions.MaxHeight}].");
+            }
+
+            var grid = BattleGridDimensions.Resolve(battle.Grid, defaultBattleGrid);
+            var blockedPositions = new HashSet<GridPosition>();
+            if (battle.BlockedCells is not null)
+            {
+                foreach (var blocked in battle.BlockedCells)
+                {
+                    Ensure(blocked.X >= 0 && blocked.X < grid.Width && blocked.Y >= 0 && blocked.Y < grid.Height,
+                        $"Battle '{battle.Id}' blocked cell ({blocked.X}, {blocked.Y}) exceeds battle grid size {grid.Width}x{grid.Height}.");
+                    Ensure(blockedPositions.Add(blocked),
+                        $"Battle '{battle.Id}' blocked cell ({blocked.X}, {blocked.Y}) is duplicated.");
+                }
+            }
+            else if (defaultBattleBlockedCells is not null)
+            {
+                foreach (var blocked in defaultBattleBlockedCells)
+                {
+                    if (blocked.X >= 0 && blocked.X < grid.Width && blocked.Y >= 0 && blocked.Y < grid.Height)
+                    {
+                        blockedPositions.Add(blocked);
+                    }
+                }
+            }
+
             var occupiedPositions = new HashSet<GridPosition>();
             foreach (var participant in battle.Participants)
             {
                 ValidateBattlePosition(
                     participant.Position,
+                    grid,
+                    blockedPositions,
                     occupiedPositions,
                     $"Battle '{battle.Id}' participant");
             }
@@ -557,6 +683,8 @@ public sealed partial class JsonContentLoader
             {
                 ValidateBattlePosition(
                     participant.Position,
+                    grid,
+                    blockedPositions,
                     occupiedPositions,
                     $"Battle '{battle.Id}' random participant");
 
@@ -572,11 +700,15 @@ public sealed partial class JsonContentLoader
 
     private static void ValidateBattlePosition(
         GridPosition position,
+        BattleGridDimensions grid,
+        IReadOnlySet<GridPosition> blockedPositions,
         ISet<GridPosition> occupiedPositions,
         string ownerName)
     {
-        Ensure(position.X >= 0 && position.X < 11 && position.Y >= 0 && position.Y < 4,
-            $"{ownerName} position ({position.X}, {position.Y}) exceeds battle grid size 11x4.");
+        Ensure(position.X >= 0 && position.X < grid.Width && position.Y >= 0 && position.Y < grid.Height,
+            $"{ownerName} position ({position.X}, {position.Y}) exceeds battle grid size {grid.Width}x{grid.Height}.");
+        Ensure(!blockedPositions.Contains(position),
+            $"{ownerName} position ({position.X}, {position.Y}) cannot be placed on a blocked cell.");
         Ensure(occupiedPositions.Add(position),
             $"{ownerName} position ({position.X}, {position.Y}) overlaps another participant.");
     }
@@ -970,7 +1102,7 @@ public sealed partial class JsonContentLoader
                 break;
             case SetRageBattleEffectDefinition setRage:
                 Ensure(setRage.Target is not null, $"{ownerName} set_rage effect is missing target.");
-                Ensure(setRage.Value >= 0 && setRage.Value <= BattleUnit.MaxRage,
+                Ensure(setRage.Value >= 0,
                     $"{ownerName} set_rage effect has invalid value '{setRage.Value}'.");
                 ValidateBattleUnitSelector(setRage.Target!, ownerName, null);
                 break;
@@ -1399,6 +1531,7 @@ public sealed partial class JsonContentLoader
         var internalSkillIds = repository.InternalSkills.Keys.ToHashSet(StringComparer.Ordinal);
         var specialSkillIds = repository.SpecialSkills.Keys.ToHashSet(StringComparer.Ordinal);
         var talentIds = repository.Talents.Keys.ToHashSet(StringComparer.Ordinal);
+        var buffIds = repository.Buffs.Keys.ToHashSet(StringComparer.Ordinal);
 
         foreach (var legend in repository.LegendSkills)
         {
@@ -1423,6 +1556,10 @@ public sealed partial class JsonContentLoader
                         break;
                     case RequiredTalentLegendConditionDefinition talent:
                         Ensure(talentIds.Contains(talent.TargetId), $"LegendSkill '{legend.Id}' references missing talent '{talent.TargetId}'.");
+                        break;
+                    case RequiredBuffLegendConditionDefinition buff:
+                        Ensure(buffIds.Contains(buff.TargetId), $"LegendSkill '{legend.Id}' references missing buff '{buff.TargetId}'.");
+                        Ensure(buff.Level >= 1, $"LegendSkill '{legend.Id}' has invalid buff requirement level '{buff.Level}'.");
                         break;
                 }
             }

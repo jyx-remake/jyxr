@@ -1,5 +1,6 @@
 using Game.Application;
 using Game.Core.Model;
+using Game.Core.Story;
 using Godot;
 
 namespace Game.Godot.UI;
@@ -13,17 +14,25 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 		new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	private VirtualGrid _gridContainer = null!;
+	private Label _titleLabel = null!;
+	private Label _hintLabel = null!;
 	private Label _emptyLabel = null!;
 	private Label _countLabel = null!;
 	private ItemTagBar _tagBar = null!;
 	private ScrollContainer _scrollContainer = null!;
 	private IReadOnlyList<InventoryEntry> _entries = [];
+	private string _titleText = "选择洗练装备";
+	private string _hintText = "词条最多 5 条，白装也可增加。\n每次 1 元宝，8 选 1，放弃不退。";
+	private string _emptyText = "当前分类下没有装备。";
+	private string _confirmLabel = "选择";
 	private IDisposable? _saveLoadedSubscription;
 
 	public override void _Ready()
 	{
 		base._Ready();
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
+		_titleLabel = GetNode<Label>("%TitleLabel");
+		_hintLabel = GetNode<Label>("%HintLabel");
 		_emptyLabel = GetNode<Label>("%EmptyLabel");
 		_countLabel = GetNode<Label>("%CountLabel");
 		_tagBar = GetNode<ItemTagBar>("%TagButtons");
@@ -42,6 +51,17 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 	{
 		ArgumentNullException.ThrowIfNull(entries);
 		_entries = entries;
+		Refresh();
+	}
+
+	public void Configure(InventoryEntrySelectionRequest request)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+		_entries = request.Entries;
+		_titleText = request.Title;
+		_hintText = request.Hint;
+		_emptyText = request.EmptyText;
+		_confirmLabel = string.IsNullOrWhiteSpace(request.ConfirmLabel) ? "选择" : request.ConfirmLabel;
 		Refresh();
 	}
 
@@ -78,7 +98,14 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 			return;
 		}
 
-		_tagBar.SetItems(_entries.Select(entry => entry.Definition), ItemType.Equipment);
+		_titleLabel.Text = _titleText;
+		_hintLabel.Text = _hintText;
+		_hintLabel.Visible = !string.IsNullOrWhiteSpace(_hintText);
+		_emptyLabel.Text = _emptyText;
+
+		var distinctTypes = _entries.Select(static entry => entry.Definition.Type).Distinct().Take(2).ToArray();
+		ItemType? sharedItemType = distinctTypes.Length == 1 ? distinctTypes[0] : null;
+		_tagBar.SetItems(_entries.Select(static entry => entry.Definition), sharedItemType);
 		var visibleEntries = _entries
 			.Where(entry => _tagBar.Matches(entry.Definition))
 			.OrderBy(entry => entry.EntryNumber)
@@ -117,7 +144,7 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 		UIRoot.Instance.ShowInventoryEntryDetailPanel(
 			entry,
 			new DetailPanelAction(
-				"选择",
+				_confirmLabel,
 				true,
 				() =>
 				{

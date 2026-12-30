@@ -3,17 +3,14 @@ using Game.Core.Model;
 using Game.Core.Model.Character;
 using Game.Core.Model.Skills;
 using Game.Presentation.Battle;
-using Godot;
 using GameRoot = Game.Godot.Game;
 
 namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleFlowContext : IBattleFlowContext
 {
-	private const double RestPresentationDelaySeconds = 0.2d;
 	private readonly BattleScreen _screen;
 	private readonly IBattleAgent _battleAgent;
-	private bool _autoBattleEnabled;
 	private bool _surrenderRequested;
 
 	public BattleFlowContext(BattleScreen screen, BattleState state)
@@ -21,6 +18,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		_screen = screen ?? throw new ArgumentNullException(nameof(screen));
 		State = state ?? throw new ArgumentNullException(nameof(state));
 		Engine = new BattleEngine(
+			random: GameRoot.Session.RandomService,
 			buffResolver: buffId => GameRoot.ContentRepository.GetBuff(buffId),
 			legendSkillsProvider: startSkillId => GameRoot.ContentRepository.GetLegendSkillsFor(startSkillId),
 			skillMaxLevelResolver: GameRoot.SkillMaxLevelPolicy.GetMaxLevel,
@@ -29,15 +27,22 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 					character.GrowTemplateId ?? CharacterExperienceProgression.DefaultGrowTemplateId),
 			characterMaxLevelResolver: _ => GameRoot.Config.MaxLevel,
 			battleExperienceEligibilityResolver: unit => unit.Team == PlayerTeam);
-		_battleAgent = new BasicEnemyBattleAgent(
-			new BattleTurnCandidateGenerator(Engine),
-			new BattleAiPolicyResolver(GameRoot.SkillMaxLevelPolicy.GetMaxLevel));
+		var agentFactory = GameRoot.Session.RuntimeServices.GetRequired<IBattleAgentFactory>();
+		_battleAgent = screen.Scope.Own(agentFactory.Create(new BattleAgentCreationContext(
+			Engine,
+			State,
+			GameRoot.ContentRepository,
+			GameRoot.SkillMaxLevelPolicy.GetMaxLevel,
+			GameRoot.State.Story.Fields)));
 		_screen.BindState(State);
 	}
 
 	public BattleState State { get; }
 	public BattleEngine Engine { get; }
-	public bool IsAutoBattleEnabled => _autoBattleEnabled;
+	public BattleAutomation Automation { get; private set; } = new(
+		GameRoot.UserSettings.Current.AutoBattle,
+		GameRoot.UserSettings.Current.AutoContinuous);
+	public bool IsAutoBattleEnabled => Automation.IsAutomated;
 	public bool IsSurrenderRequested => _surrenderRequested;
 	public int PlayerTeam => GameRoot.Config.BattlePlayerTeam;
 
@@ -58,15 +63,19 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	public void BeginActionPresentation(BattleInteractionState interaction) =>
 		_screen.BeginActionPresentation(interaction);
 
-	public void SetAutoBattleEnabled(bool enabled)
+	public void SetAutomation(BattleAutomation automation)
 	{
-		_autoBattleEnabled = enabled;
-	}
-
-	public void ToggleAutoBattle()
-	{
-		_autoBattleEnabled = !_autoBattleEnabled;
-		_screen.PresentAutoBattleSetting(_autoBattleEnabled);
+		var previous = Automation;
+		Automation = automation;
+		_screen.AppendLog(automation switch
+		{
+			{ Continuous: true } => "已开启连播自动战斗。",
+			{ AutoBattle: true } when previous.Continuous => "已恢复普通自动战斗。",
+			{ AutoBattle: true } => "已开启自动战斗。",
+			_ when previous.Continuous => "已恢复手动战斗。",
+			_ => "已关闭自动战斗。",
+		});
+		_screen.OnAutomationChanged(automation);
 	}
 
 	public void RequestSurrender()
@@ -77,9 +86,9 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		}
 
 		_surrenderRequested = true;
-		_autoBattleEnabled = false;
+		Automation = Automation with { Continuous = false };
 		_screen.AppendLog("我方选择投降。");
-		_screen.RefreshGlobalControls();
+		_screen.OnAutomationChanged(Automation);
 	}
 
 	public IReadOnlyDictionary<GridPosition, int> GetReachablePositions()
@@ -90,11 +99,14 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			: Engine.GetReachablePositions(State, actingUnit.Id);
 	}
 
-	public BattleUnit AdvanceTimelineToNextAction()
+	public async Task<BattleUnit> AdvanceTimelineToNextActionAsync()
 	{
+		var previousTick = State.Tick;
 		var result = Engine.AdvanceUntilNextAction(State);
+		var actor = result.Value ?? throw new InvalidOperationException("Timeline command returned no acting unit.");
+		await _screen.PaceTurnAsync(actor.Id, State.Tick - previousTick);
 		_screen.AppendMessages(result.Messages);
-		return result.Value ?? throw new InvalidOperationException("Timeline command returned no acting unit.");
+		return actor;
 	}
 
 	public BattleTurnPlan DecideAutomatedTurn(BattleUnit actingUnit) =>
@@ -112,6 +124,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 
 	public async Task<bool> ExecuteMoveAsync(BattleUnit actingUnit, GridPosition destination)
 	{
+		var origin = actingUnit.Position;
 		var result = Engine.MoveTo(State, actingUnit.Id, destination);
 		var movementPath = result.Success && State.CurrentAction is not null
 			? State.CurrentAction.MovementTrace.ToArray()
@@ -122,7 +135,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			return false;
 		}
 
-		await _screen.PlayMoveAsync(actingUnit, movementPath);
+		await _screen.PlayMoveAsync(actingUnit, origin, movementPath);
 		return true;
 	}
 
@@ -159,15 +172,13 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	public async Task<bool> ExecuteRestAsync(BattleUnit actingUnit)
 	{
 		var result = Engine.Rest(State, actingUnit.Id);
-		_screen.PresentCommandResult(result);
 		if (!result.Success)
 		{
+			_screen.PresentCommandResult(result);
 			return false;
 		}
 
-		await _screen.ToSignal(
-			_screen.GetTree().CreateTimer(RestPresentationDelaySeconds),
-			SceneTreeTimer.SignalName.Timeout);
+		await _screen.PlayRestAsync(actingUnit, result.Messages);
 		return true;
 	}
 

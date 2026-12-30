@@ -38,24 +38,28 @@ public static class SkillExperienceProgression
             return null;
         }
 
-        var addedExperience = ExperienceGainPolicy.Resolve(progressSkill.Owner, experience);
+        var rules = progressSkill.Owner.Growth.Skill;
+        var addedExperience = rules.Gain(progressSkill.Owner, experience);
+        ArgumentOutOfRangeException.ThrowIfNegative(addedExperience);
         var oldLevel = progressSkill.Level;
-        var effectiveMaxLevel = Math.Max(maxLevel, oldLevel);
-        progressSkill.Exp = checked(progressSkill.Exp + addedExperience);
-        while (progressSkill.Exp >= GetLevelUpExp(progressSkill))
+        var level = oldLevel;
+        var remaining = checked(progressSkill.Exp + addedExperience);
+        while (true)
         {
-            if (progressSkill.Level < effectiveMaxLevel)
+            var required = rules.Required(progressSkill, level);
+            if (remaining < required) break;
+            if (level >= maxLevel)
             {
-                progressSkill.Exp -= GetLevelUpExp(progressSkill);
-                progressSkill.Level += 1;
-                continue;
+                remaining = required;
+                break;
             }
-
-            progressSkill.Exp = GetLevelUpExp(progressSkill);
-            break;
+            remaining -= required;
+            level++;
         }
 
-        if (progressSkill.Level != oldLevel)
+        progressSkill.Exp = remaining;
+        progressSkill.Level = level;
+        if (level != oldLevel)
         {
             progressSkill.Owner.RebuildSnapshot();
         }

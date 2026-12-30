@@ -35,6 +35,7 @@ public sealed class SessionCheckpointTests
         Assert.False(session.State.MapEventProgress.IsCompleted("map", "door", "event"));
         Assert.Throws<InvalidOperationException>(() => session.SaveGameService.CreateSave());
         var checkpoint = Assert.Single(requests);
+        Assert.True(checkpoint.IsEntrance);
         Assert.Equal(13, checkpoint.Save.Currency.Silver);
         Assert.Equal(clockBefore, checkpoint.Save.Clock);
         Assert.False(checkpoint.Save.RestoreStoryState().IsStoryCompleted("entry"));
@@ -65,6 +66,8 @@ public sealed class SessionCheckpointTests
         Assert.True(await session.MapService.ExecuteInteractionAsync(interaction));
 
         Assert.Equal(2, requests.Count);
+        Assert.True(requests[0].IsEntrance);
+        Assert.False(requests[1].IsEntrance);
         Assert.Equal(18, requests[^1].Save.Currency.Silver);
         Assert.True(requests[^1].Save.RestoreMapEventProgress().IsCompleted("map", "door", "event"));
         Assert.True(session.Execution.IsCurrentCheckpoint(requests[^1]));

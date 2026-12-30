@@ -9,9 +9,14 @@ internal sealed class BattleAbilityEffectContext(
     BattleState state,
     BattleUnit source,
     IReadOnlyList<BattleUnit> targets,
+    GridPosition aim,
     SkillInstance skill,
     IRandomService random) : IBattleAbilityEffectContext
 {
+    private readonly BattleActionScope _actions = new(state, source);
+    public GridPosition Aim { get; } = aim;
+    public BattleSummons Summons { get; } = new(state, source);
+
     public BattleUnit Source { get; } = source;
 
     public SkillInstance Skill { get; } = skill;
@@ -20,20 +25,20 @@ internal sealed class BattleAbilityEffectContext(
 
     public IRandomService Random { get; } = random;
 
-    public BattleExecutionScope? ExecutionScope => state.CurrentExecutionScope;
+    public BattleExecutionScope? ExecutionScope => _actions.Scope;
 
     public bool IsCellAvailable(GridPosition position, BattleUnit movingUnit) =>
-        state.Grid.IsWalkable(position) && !state.IsOccupied(position, movingUnit.Id);
+        _actions.Active.Grid.IsWalkable(position) && !_actions.Active.IsOccupied(position, movingUnit.Id);
 
     public bool TryRelocate(BattleUnit target, GridPosition destination) =>
-        engine.TryRelocateByEffect(state, target, destination);
+        engine.TryRelocateByEffect(_actions.Require(BattleOperation.Position, target), target, destination);
 
     public bool ApplyBuff(BattleUnit target, string buffId, int level, int duration) =>
-        engine.ApplyBuffByEffect(state, Source, target, buffId, level, duration);
+        engine.ApplyBuffByEffect(_actions.Require(BattleOperation.Status, target), Source, target, buffId, level, duration);
 
     public int ApplyHpRecovery(BattleUnit target, int amount) =>
-        engine.ApplyDirectHpRecovery(state, Source, target, amount);
+        engine.ApplyDirectHpRecovery(_actions.Require(BattleOperation.Resource, target), Source, target, amount);
 
     public int ApplyDirectDamage(BattleUnit target, int amount, string? detail = null) =>
-        engine.ApplyDirectDamage(state, Source, target, amount, detail: detail);
+        engine.ApplyDirectDamage(_actions.Require(BattleOperation.Resource, target), Source, target, amount, detail: detail);
 }

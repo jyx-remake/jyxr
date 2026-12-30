@@ -21,6 +21,17 @@ public sealed class InventoryService
 
     private EquipmentInstanceFactory EquipmentInstanceFactory => State.EquipmentInstanceFactory;
 
+    public int GetItemCount(string itemId) =>
+        GetItemCount(_session.ContentRepository.GetItem(itemId));
+
+    public int GetItemCount(ItemDefinition item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return Inventory.Entries
+            .Where(entry => string.Equals(entry.Definition.Id, item.Id, StringComparison.Ordinal))
+            .Sum(static entry => entry is StackInventoryEntry stack ? stack.Quantity : 1);
+    }
+
     public StackInventoryEntry AddItem(string itemId, int quantity = 1) =>
         AddItem(_session.ContentRepository.GetItem(itemId), quantity);
 
@@ -36,11 +47,14 @@ public sealed class InventoryService
 
     public InventoryEntry AddEquipmentInstance(
         EquipmentDefinition equipment,
-        IReadOnlyList<AffixDefinition>? extraAffixes = null)
+        IReadOnlyList<AffixDefinition>? extraAffixes = null) => AddEquipmentInstance(equipment, extraAffixes, null);
+
+    public InventoryEntry AddEquipmentInstance(EquipmentDefinition equipment,
+        IReadOnlyList<AffixDefinition>? extraAffixes, string? instanceData)
     {
         ArgumentNullException.ThrowIfNull(equipment);
 
-        var instance = EquipmentInstanceFactory.Create(equipment, extraAffixes);
+        var instance = EquipmentInstanceFactory.Create(equipment, extraAffixes, instanceData);
         var entry = Inventory.AddEquipmentInstance(instance);
         _session.Events.Publish(new InventoryChangedEvent());
         _session.Events.Publish(new ItemAcquiredEvent(equipment.Id, equipment.Name, 1));
@@ -55,6 +69,45 @@ public sealed class InventoryService
         ArgumentNullException.ThrowIfNull(item);
 
         Inventory.RemoveItem(item, quantity);
+        _session.Events.Publish(new InventoryChangedEvent());
+    }
+
+    public EquipmentInstance RemoveEquipmentInstance(string equipmentInstanceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(equipmentInstanceId);
+        var removed = Inventory.RemoveEquipmentInstance(equipmentInstanceId);
+        _session.Events.Publish(new InventoryChangedEvent());
+        return removed;
+    }
+
+    public void RemoveEntry(InventoryEntry entry, int quantity = 1)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+        if (!Inventory.Entries.Contains(entry))
+        {
+            throw new InvalidOperationException("Inventory does not contain the specified entry.");
+        }
+
+        switch (entry)
+        {
+            case StackInventoryEntry stack:
+                Inventory.RemoveItem(stack.Definition, quantity);
+                break;
+
+            case EquipmentInstanceInventoryEntry equipment:
+                if (quantity != 1)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(quantity), "Equipment instance entries can only be removed one at a time.");
+                }
+
+                Inventory.RemoveEquipmentInstance(equipment.Equipment.Id);
+                break;
+
+            default:
+                throw new InvalidOperationException($"Unsupported inventory entry type '{entry.GetType().Name}'.");
+        }
+
         _session.Events.Publish(new InventoryChangedEvent());
     }
 

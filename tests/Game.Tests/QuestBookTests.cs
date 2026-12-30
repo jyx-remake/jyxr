@@ -139,6 +139,7 @@ public sealed class QuestBookTests
     [InlineData("\"category\": \"side\"", "\"characterIds\":[\"lost\"]")]
     [InlineData("\"category\": \"rumor\"", "\"hints\":[{\"text\":\"hint\",\"when\":\"chance(0.3)\"}]")]
     [InlineData("\"target\":10", "\"target\":0")]
+    [InlineData("\"id\": \"kept\"", "\"id\": \"kept\", \"inBook\": false")]
     [InlineData("\"id\": \"kept\"", "\"id\": \"waiting\"")]
     [InlineData("\"text\": \"有人在等船\"", "\"text\": \"test\", \"mapId\": \"unknown\"")]
     public void RejectsInvalidDefinitions(string before, string after)
@@ -643,7 +644,7 @@ public sealed class QuestBookTests
     }
 
     [Fact]
-    public void OneMarkerWinsByTrackingThenProgressRegardlessOfRepeatMode()
+    public void OneMarkerWinsByTrackingThenAvailabilityRegardlessOfRepeatMode()
     {
         var map = JsonSerializer.Deserialize<MapDefinition>("""
           {"id":"town","name":"城里","locations":[{"id":"inn","events":[{"id":"idle","action":"story('chat')"}]}]}
@@ -659,12 +660,96 @@ public sealed class QuestBookTests
         var s = new GameSession(new GameState(), repo);
         var place = map.Locations.Single();
         MapMarker? Resolve() => s.Quests.Markers.Resolve(map.Id, place, place.Events.Single());
+        Assert.Equal(MapMarkerKind.Available, Resolve()?.Kind);
+        s.Quests.Track("b", true);
+        Assert.Equal(MapMarkerKind.Tracked, Resolve()?.Kind);
         Assert.Equal("赴约", Resolve()?.Title);
-        s.Quests.Track("a", true);
-        Assert.Equal("邀约", Resolve()?.Title);
         Assert.Empty(s.State.Journal.Entries);
-        s.Quests.Track("a", false);
-        Assert.Equal(MapMarkerKind.Active, Resolve()?.Kind);
+        s.Quests.Track("b", false);
+        Assert.Equal(MapMarkerKind.Available, Resolve()?.Kind);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DiscoveryStopsAtWorldAndFollowsSelectedStory(bool inBook)
+    {
+        var maps = JsonSerializer.Deserialize<List<MapDefinition>>("""
+          [
+            {"id":"world","name":"大地图","kind":"large","travelSpeed":1,"defaultLocation":"sect","locations":[
+              {"id":"sect","position":{"x":0,"y":0},"events":[{"id":"enter","action":"map('sect')"}]},
+              {"id":"city","position":{"x":20,"y":0},"events":[{"id":"visit","action":"map('city')"}]}]},
+            {"id":"city","name":"长安","locations":[{"id":"exit","events":[{"id":"leave","action":"map('world')"}]}]},
+            {"id":"inn","name":"客栈","locations":[{"id":"exit","events":[{"id":"out","action":"map('city')"}]}]},
+            {"id":"sect","name":"武当派","locations":[{"id":"hall","events":[{"id":"inside","action":"map('hall')"}]}]},
+            {"id":"hall","name":"三清殿","locations":[{"id":"elder","events":[
+              {"id":"meet","when":"story_completed('open') && !story_completed('closed')","action":"story('meet')"},
+              {"id":"idle","action":"story('idle')"}]}]}
+          ]
+          """, GameJson.Default)!;
+        var quest = JsonSerializer.Deserialize<QuestDefinition>("""
+          {"id":"visit","title":"隐秘往事","stages":[
+            {"id":"accepted","text":"归还信物","mapId":"hall","locationId":"elder"},
+            {"id":"offer","status":"available","inBook":IN_BOOK,"storyId":"meet","text":"殿中有人",
+             "when":"story_completed('ready') && !story_completed('expired')"}]}
+          """.Replace("IN_BOOK", JsonSerializer.Serialize(inBook)), GameJson.Default)!;
+        var script = StoryCompiler.Compile("# ready\nreturn\n# expired\nreturn\n# open\nreturn\n# closed\nreturn\n# meet\nreturn\n# idle\nreturn");
+        var repo = new JsonContentLoader().LoadFromPackage(new ContentPackage { Maps = maps, Quests = [quest] },
+            new Dictionary<string, StoryScript> { ["test"] = script });
+        var s = new GameSession(new GameState(), repo);
+        s.MapService.EnterMap("hall");
+        MapMarker? Local()
+        {
+            var place = s.MapService.GetCurrentMap().Locations.Single();
+            return s.Quests.Markers.Resolve(place.MapId, place.Location, place.Event);
+        }
+        MapMarkerKind? Portal(string map)
+        {
+            var place = repo.GetMap(map).Locations.First();
+            return s.Quests.Markers.Resolve(map, place, place.Events.Single())?.Kind;
+        }
+        void Complete(string id)
+        {
+            s.State.Story.MarkCompleted(id);
+            s.Events.Publish(new StoryStateChangedEvent());
+        }
+
+        var changes = new List<MapMarkerKind?>();
+        using var subscription = s.Events.Subscribe<QuestBookChangedEvent>(_ => changes.Add(Portal("world")));
+        Assert.Null(Portal("world"));
+        Complete("ready");
+        Assert.Equal(MapMarkerKind.Available, Assert.Single(changes));
+        Assert.Equal(MapMarkerKind.Available, Portal("sect"));
+        Assert.Null(Portal("city"));
+        Assert.Null(Portal("inn"));
+        Assert.Null(Local());
+        Complete("open");
+        Assert.Equal(MapMarkerKind.Available, Local()?.Kind);
+        s.Quests.Track("visit", true);
+        if (inBook)
+        {
+            Assert.Equal(MapMarkerKind.Tracked, Portal("inn"));
+            Assert.Equal(MapMarkerKind.Tracked, Portal("city"));
+            s.Quests.Track("visit", false);
+            Assert.Null(Portal("city"));
+        }
+        else
+        {
+            Assert.Empty(s.Quests.Entries);
+            Assert.Empty(s.State.Journal.Entries);
+            Assert.Equal(new MapMarker(MapMarkerKind.Available, "", "殿中有人", ""), Local());
+        }
+        Complete("closed");
+        Assert.Null(Local());
+        Complete("expired");
+        Assert.Null(changes.Last());
+        Assert.Null(Portal("sect"));
+        s.Quests.Select("visit", "accepted");
+        Assert.False(Assert.Single(s.Quests.Entries).Tracked);
+        Assert.Equal("归还信物", s.State.Journal.Timeline.Last().Text);
+        Assert.Equal(MapMarkerKind.Active, Portal("world"));
+        Assert.Null(Portal("sect"));
+        Assert.Equal(MapMarkerKind.Active, Local()?.Kind);
     }
 
     private sealed class DialogueHost : IRuntimeHost

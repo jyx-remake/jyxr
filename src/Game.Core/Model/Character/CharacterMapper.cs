@@ -16,6 +16,7 @@ public static class CharacterMapper
         ArgumentNullException.ThrowIfNull(equipmentInstanceFactory);
         var character = new CharacterInstance
         {
+            RageLimit = config?.BattleRageLimit ?? CharacterInstance.MaxBattleRage,
             Id = id,
             Definition = definition,
             Name = definition.Name,
@@ -23,6 +24,7 @@ public static class CharacterMapper
             Model = definition.Model,
             GrowTemplateId = definition.GrowTemplate
         };
+        character.BindGrowth(config?.Growth ?? GrowthRules.Default);
         character.SetGender(definition.Gender);
         character.SetLevel(definition.Level);
         EnsureMinimumExperienceForCurrentLevel(character);
@@ -66,6 +68,7 @@ public static class CharacterMapper
     {
         var character = new CharacterInstance
         {
+            RageLimit = config?.BattleRageLimit ?? CharacterInstance.MaxBattleRage,
             Id = record.Id,
             Definition = contentRepository.GetCharacter(record.DefinitionId),
             Name = record.Name,
@@ -73,6 +76,7 @@ public static class CharacterMapper
             Model = record.Model,
             GrowTemplateId = record.GrowTemplateId,
         };
+        character.BindGrowth(config?.Growth ?? GrowthRules.Default);
         character.SetGender(record.Gender ?? character.Definition.Gender);
         character.SetAiType(record.AiType);
         
@@ -179,7 +183,7 @@ public static class CharacterMapper
 
     private static void EnsureMinimumExperienceForCurrentLevel(CharacterInstance character)
     {
-        var requiredExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(character.Level);
+        var requiredExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(character.Level, character.Growth.Character);
         if (character.Experience < requiredExperience)
         {
             character.GrantExperience(requiredExperience - character.Experience);

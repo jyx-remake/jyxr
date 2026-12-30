@@ -1,3 +1,4 @@
+using Game.Core.Model;
 using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
@@ -12,6 +13,10 @@ public sealed record BattleSkillCastInfo(
     string? ScreenEffectAnimationId,
     string? AudioId)
 {
+    public int ResolvedLevel { get; init; }
+    public GridPosition? SourcePosition { get; init; }
+    public GridPosition? TargetPosition { get; init; }
+
     public static BattleSkillCastInfo Create(SkillInstance baseSkill, SkillInstance resolvedSkill)
     {
         ArgumentNullException.ThrowIfNull(baseSkill);
@@ -25,6 +30,6 @@ public sealed record BattleSkillCastInfo(
             resolvedSkill is LegendSkillInstance,
             resolvedSkill.Animation,
             resolvedSkill is LegendSkillInstance legendSkill ? legendSkill.ScreenEffectAnimation : null,
-            resolvedSkill.Audio);
+            resolvedSkill.Audio) { ResolvedLevel = resolvedSkill.Level };
     }
 }

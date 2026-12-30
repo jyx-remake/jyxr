@@ -13,6 +13,7 @@ public partial class MapEntityButton : Button
 	public PackedScene TooltipScene { get; set; } = null!;
 
 	private TextureRect _avatar = null!;
+	private TextureRect _notice = null!;
 	private AutoFitRichTextLabel _nameLabel = null!;
 	private (string MapId, MapLocationDefinition Location, MapEventDefinition? Event)? _location;
 
@@ -23,6 +24,7 @@ public partial class MapEntityButton : Button
 	public override void _Ready()
 	{
 		_avatar = GetNode<TextureRect>("%Avatar");
+		_notice = MapEntityPresentation.BindNotice(this);
 		_nameLabel = GetNode<AutoFitRichTextLabel>("%NameLabel");
 		Pressed += OnPressed;
 		Refresh();
@@ -63,8 +65,9 @@ public partial class MapEntityButton : Button
 	{
 		if (_location is not { } location || !IsInsideTree()) return;
 		var marker = MapEntityPresentation.Marker(location);
-		var prefix = marker.Prefix == "" ? "" : $"[color=#{marker.Color}]{marker.Prefix}[/color]";
-		_nameLabel.SetContent(prefix + MapEntityPresentation.ResolveLocationName(location.Location));
+		_notice.Visible = marker.ShowNotice;
+		var name = MapEntityPresentation.ResolveLocationName(location.Location);
+		_nameLabel.SetContent(marker.Prefix == "" ? name : $"[color=#{marker.Color}]{marker.Prefix}{name}[/color]");
 	}
 
 	private void OnPressed()

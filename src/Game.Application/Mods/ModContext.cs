@@ -12,5 +12,10 @@ public sealed record ModContext(
             .Select(path => Path.Combine(ModDirectoryPath, path.Replace('/', Path.DirectorySeparatorChar)))
             .ToArray();
 
+    public IReadOnlyList<string> AssemblyFilePaths =>
+        Manifest.ResolvedAssemblies
+            .Select(path => Path.Combine(ModDirectoryPath, path.Replace('/', Path.DirectorySeparatorChar)))
+            .ToArray();
+
     public ModStoragePaths StoragePaths => new(ProjectDataRoot.Path, ModId);
 }

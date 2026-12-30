@@ -38,6 +38,10 @@ public sealed class BattleHookExecutor
                 .ExecuteHook(context, effect);
         }
 
+        if (!context.IsPreview && context.State.Rules.EmitsCue(hook))
+            context.State.AddMessage(new BattleCue(BattleCueKind.HookActivated, context.Unit.Id, context.Timing)
+                { Hook = (hook.SourceKind, hook.SourceId, hook.SourceAffixOrder) });
+
         TryRequestFloatText(context, hook.FloatText);
         TryRequestSpeech(context, hook.Speech);
     }

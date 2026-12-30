@@ -15,13 +15,7 @@ public static class Probability
         };
     }
 
-    public static bool RollChance(double probability) =>
-        probability switch
-        {
-            <= 0d => false,
-            >= 1d => true,
-            _ => Random.Shared.NextDouble() < probability,
-        };
+    public static bool RollChance(double probability) => RollChance(Engine.SharedRandomService.Instance, probability);
 
     public static bool RollPercentage(IRandomService random, int percentage) =>
         RollChance(random, percentage / 100d);

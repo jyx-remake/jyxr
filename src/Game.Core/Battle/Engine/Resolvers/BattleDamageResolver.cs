@@ -50,7 +50,8 @@ internal sealed class BattleDamageResolver(BattleEngine engine)
         bool runAfterDamageApplied = true,
         double lifestealRateBonus = 0d,
         HookTiming? eventTiming = null,
-        string? detail = null)
+        string? detail = null,
+        BattleUnit? intendedTarget = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(source);
@@ -88,7 +89,12 @@ internal sealed class BattleDamageResolver(BattleEngine engine)
             applicationContext.Target.Id,
             eventTiming,
             detail: detail ?? source.Id,
-            damage: new BattleDamageEvent(actualAmount, isCritical, source.Id)));
+            damage: new BattleDamageEvent(actualAmount, isCritical, source.Id)
+            {
+                SkillId = skill?.Id,
+                ProtectedUnitId = actualAmount > 0 && (intendedTarget ?? target) != applicationContext.Target
+                    ? (intendedTarget ?? target).Id : null
+            }));
 
         if (actualAmount > 0 && runAfterDamageApplied)
         {

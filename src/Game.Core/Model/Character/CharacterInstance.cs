@@ -7,7 +7,11 @@ namespace Game.Core.Model.Character;
 
 public sealed class CharacterInstance
 {
+    public GrowthRules Growth { get; private set; } = GrowthRules.Default;
+    internal void BindGrowth(GrowthRules rules) => Growth = rules ?? throw new ArgumentNullException(nameof(rules));
+
     public const int MaxBattleRage = 6;
+    public int RageLimit { get; internal init; } = MaxBattleRage;
 
     public required string Id { get; init; }
     public required CharacterDefinition Definition { get; init; }
@@ -390,7 +394,7 @@ public sealed class CharacterInstance
 
         CurrentHp = Math.Clamp(hp, 0, ResolveMaxHp());
         CurrentMp = Math.Clamp(mp, 0, ResolveMaxMp());
-        CurrentRage = Math.Clamp(rage, 0, MaxBattleRage);
+        CurrentRage = Math.Clamp(rage, 0, RageLimit);
     }
 
     public void RestoreBattleResources()
@@ -541,7 +545,7 @@ public sealed class CharacterInstance
             CurrentMp = Math.Clamp(CurrentMp.Value, 0, ResolveMaxMp());
         }
 
-        CurrentRage = Math.Clamp(CurrentRage, 0, MaxBattleRage);
+        CurrentRage = Math.Clamp(CurrentRage, 0, RageLimit);
     }
 
     private int ResolveMaxHp() => Math.Max(1, (int)Math.Round(GetStat(StatType.MaxHp)));

@@ -19,7 +19,10 @@ public sealed class DictionaryExpressionVariableResolver : IExpressionVariableRe
 
 public sealed record ExpressionEnvironment(
     IExpressionVariableResolver Variables,
-    ExpressionFunctionRegistry Functions);
+    ExpressionFunctionRegistry Functions)
+{
+    public Action<ExpressionSyntax, ExpressionValue>? Evaluated { get; init; }
+}
 
 public sealed class ExpressionEvaluator
 {
@@ -76,7 +79,7 @@ public sealed class ExpressionEvaluator
     {
         try
         {
-            return expression switch
+            var result = expression switch
             {
                 LiteralExpressionSyntax literal => literal.Value,
                 IdentifierExpressionSyntax identifier => ResolveVariable(identifier, environment),
@@ -87,6 +90,8 @@ public sealed class ExpressionEvaluator
                 ConditionalExpressionSyntax conditional => EvaluateConditional(conditional, environment, sourceName),
                 _ => throw new ExpressionEvaluationException($"Unsupported expression node '{expression.GetType().Name}'."),
             };
+            environment.Evaluated?.Invoke(expression, result);
+            return result;
         }
         catch (ExpressionException exception) when (sourceName is not null && exception.SourceName is null)
         {

@@ -34,6 +34,11 @@ public sealed record ModLoadout
     public IReadOnlyList<ModContext> ModsInLoadOrder { get; }
     public ModStoragePaths StoragePaths { get; }
 
+    public IReadOnlyList<string> GetContentDependencies(ModContext mod) =>
+        mod.Manifest.ResolvedDependencies
+            .Select(id => PrimaryMod.Manifest.CompatibleGameIds?.Contains(id) == true ? PrimaryMod.ModId : id)
+            .Distinct(StringComparer.Ordinal).ToArray();
+
     public IReadOnlyList<ModVersionReference> CreateVersionReferences() =>
         ModsInLoadOrder
             .Select(static mod => new ModVersionReference(

@@ -16,7 +16,9 @@ public static class BattleSkillTargeting
             skill.SourceSkillId,
             SkillTargetingField.CastSize,
             skill.CastSize);
-        return ApplyBlindPenalty(source, castSize);
+        var value = ApplyBlindPenalty(source, castSize);
+        return (int)(source.Rules?.Resolve(BattleRuleValue.CastRange, value, 64, source,
+            contentId: skill.Id, skill: skill) ?? value);
     }
 
     public static int ResolveEffectiveImpactSize(BattleUnit source, SkillInstance skill)
@@ -28,7 +30,7 @@ public static class BattleSkillTargeting
             skill.SourceSkillId,
             SkillTargetingField.ImpactSize,
             skill.ImpactSize);
-        return ApplyBlindPenalty(source, impactSize);
+        return (int)source.Adjust(BattleRuleValue.ImpactRange, ApplyBlindPenalty(source, impactSize), 64, contentId: skill.Id);
     }
 
     public static IReadOnlyList<BattleUnit> ResolveEffectiveTargets(
@@ -76,6 +78,22 @@ public static class BattleSkillTargeting
                !source.HasTrait(TraitId.AvoidFriendlyFire);
     }
 
+    public static IReadOnlySet<GridPosition> LegalTargets(BattleState state, BattleUnit source,
+        SkillInstance skill, GridPosition origin, int castSize, int impactSize, out BattleUnit? required)
+    {
+        var targets = EnumerateCastTargets(origin, castSize, skill.CanCastAtSelf, state.Grid);
+        required = null;
+        if (state.TargetPolicy == null || skill is SpecialSkillInstance { Definition.Intent: SpecialSkillIntent.Support }
+            || skill.Power <= 0 && skill is not SpecialSkillInstance) return targets;
+        var focus = state.TargetPolicy.RequiredTarget(state, source, origin);
+        if (focus == null || !focus.IsAlive || !state.AreEnemies(source, focus)) return targets;
+        var valid = targets.Where(cell => BattleEngine.GetImpactPositions(origin, cell, skill.ImpactType, impactSize)
+            .Contains(focus.Position)).ToHashSet();
+        if (valid.Count == 0) return targets;
+        required = focus;
+        return valid;
+    }
+
     public static IReadOnlySet<GridPosition> EnumerateCastTargets(
         GridPosition sourcePosition,
         int castSize,
@@ -108,7 +126,7 @@ public static class BattleSkillTargeting
         BattleGrid grid)
     {
         ArgumentNullException.ThrowIfNull(grid);
-        return grid.Contains(targetPosition) &&
+        return grid.IsWalkable(targetPosition) &&
                sourcePosition.ManhattanDistanceTo(targetPosition) <= castSize &&
                (sourcePosition != targetPosition || canCastAtSelf);
     }

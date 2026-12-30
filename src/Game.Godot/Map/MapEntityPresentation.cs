@@ -1,5 +1,6 @@
 using Game.Application;
 using Game.Core.Definitions;
+using Game.Core.Model;
 using Game.Godot.Resources;
 using Godot;
 
@@ -12,37 +13,35 @@ internal static class MapEntityPresentation
 	public static string ResolveLocationName(MapLocationDefinition location) =>
 		location.Name ?? AssetResolver.ResolveCharacterName(location.Id);
 
+	private static string? MarkerImage(MapLocationDefinition location, MapEventDefinition? mapEvent) =>
+		mapEvent is null ? location.NoEventImage : mapEvent.Image ?? location.Picture;
+
+	private static string? AvatarReference(MapLocationDefinition location, MapEventDefinition? mapEvent) =>
+		MarkerImage(location, mapEvent) ?? (mapEvent is null ? null :
+			AssetResolver.ResolveCharacterPortraitReferenceByCharacterId(location.Id));
+
+	internal static Task PrepareAsync(MapEnterResult result, Func<bool> current)
+	{
+		var images = result.Locations.Select(item => AvatarReference(item.Location, item.Event));
+		if (result.Map.Kind == MapKind.Large)
+			images = images.Prepend(Game.State.Party.GetMember(Party.HeroCharacterId).Portrait);
+		var queue = new Queue<string>(images.OfType<string>().Distinct(StringComparer.Ordinal));
+		async Task LoadAsync()
+		{
+			while (current() && queue.TryDequeue(out var reference))
+				await AssetResolver.PrepareExternalTextureAsync(reference, current);
+		}
+		return Task.WhenAll(LoadAsync(), LoadAsync());
+	}
+
 	public static MapEntityAvatarPresentation ResolveAvatar(
 		Texture2D? defaultTexture,
 		MapLocationDefinition location,
 		MapEventDefinition? mapEvent)
 	{
-		if (mapEvent is null)
-		{
-			if (location.NoEventImage is null)
-			{
-				return new MapEntityAvatarPresentation(defaultTexture, false);
-			}
-
-			var texture = AssetResolver.LoadTexture(location.NoEventImage);
-			return texture is null
-				? new MapEntityAvatarPresentation(defaultTexture, false)
-				: new MapEntityAvatarPresentation(texture, HasOverflowTag(location.NoEventImage));
-		}
-
-		var image = mapEvent.Image ?? location.Picture;
-		if (image is not null)
-		{
-			var texture = AssetResolver.LoadTexture(image);
-			return texture is null
-				? new MapEntityAvatarPresentation(defaultTexture, false)
-				: new MapEntityAvatarPresentation(texture, HasOverflowTag(image));
-		}
-
-		var portraitReference = AssetResolver.ResolveCharacterPortraitReferenceByCharacterId(location.Id);
-		return new MapEntityAvatarPresentation(
-			AssetResolver.LoadTexture(portraitReference) ?? defaultTexture,
-			false);
+		var texture = AssetResolver.LoadTexture(AvatarReference(location, mapEvent));
+		var overflow = texture is not null && MarkerImage(location, mapEvent) is { } image && HasOverflowTag(image);
+		return new MapEntityAvatarPresentation(texture ?? defaultTexture, overflow);
 	}
 
 	private static bool HasOverflowTag(string resourceId)
@@ -53,19 +52,38 @@ internal static class MapEntityPresentation
 			resource.Tags.Contains(OverflowResourceTag, StringComparer.Ordinal);
 	}
 
-	internal static (string Prefix, string Color, string Tooltip) Marker(
+	internal static TextureRect BindNotice(Control owner)
+	{
+		var notice = owner.GetNode<TextureRect>("%Notice");
+		var player = owner.GetNode<AnimationPlayer>("%AnimationPlayer");
+		var origin = notice.Position;
+		notice.VisibilityChanged += () =>
+		{
+			if (notice.IsVisibleInTree())
+				player.Play("default");
+			else
+			{
+				player.Stop();
+				notice.Position = origin;
+			}
+		};
+		return notice;
+	}
+
+	internal static (bool ShowNotice, string Prefix, string Color, string Tooltip) Marker(
 		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
 	{
 		var marker = Game.Session.Quests.Markers.Resolve(location.MapId, location.Location, location.Event);
-		if (marker is null) return ("", "ffffff", "");
-		var (prefix, color, status) = marker.Kind switch
+		if (marker is null) return (false, "", "ffffff", "");
+		var (notice, prefix, color, status) = marker.Kind switch
 		{
-			MapMarkerKind.Tracked => ("◆ ", "ffde78", "追踪中"),
-			MapMarkerKind.Available => ("＋ ", "a6e9c7", "可接取"),
-			_ => ("◇ ", "eee2c9", "进行中"),
+			MapMarkerKind.Tracked => (false, "◆ ", "ffde78", "追踪中"),
+			MapMarkerKind.Available => (true, "", "ffffff", "可接取"),
+			_ => (false, "◇ ", "eee2c9", "进行中"),
 		};
-		var detail = $"{status} · {marker.Title}\n{marker.Objective}\n去处　{marker.Destination}".Replace("[", "[lb]");
-		return (prefix, color, $"[color=#{color}]{prefix}{detail}[/color]");
+		var detail = marker.Title.Length == 0 ? marker.Objective
+			: $"{status} · {marker.Title}\n{marker.Objective}\n去处　{marker.Destination}";
+		return (notice, prefix, color, $"[color=#{color}]{prefix}{detail.Replace("[", "[lb]")}[/color]");
 	}
 
 	public static string BuildTooltipText(

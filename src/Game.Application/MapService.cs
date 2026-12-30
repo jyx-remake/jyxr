@@ -152,12 +152,39 @@ public sealed class MapService
         return CalculateMoveConsumedTimeSlots(location.MapId, location.Location) + 1;
     }
 
-    private IReadOnlyList<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)> BuildLocations(MapDefinition map)
+    // An out-of-story action can change deterministic locations without authorizing another random draw.
+    public MapEnterResult RefreshFieldLocations(MapEnterResult displayed)
+    {
+        if (!_session.Execution.CanSave || displayed.Map.Id != State.Location.CurrentMapId) return displayed;
+        var choices = displayed.Locations.ToDictionary(x => x.Location.Id, x => x.Event);
+        var locations = BuildLocations(displayed.Map, choices);
+        return locations.SequenceEqual(displayed.Locations) ? displayed : displayed with { Locations = locations };
+    }
+
+    private static bool DependsOnFields(MapLocationDefinition location)
+    {
+        var usesFields = false;
+        foreach (var entry in location.Events)
+        {
+            if (entry.When == null) continue;
+            foreach (var call in entry.When.Root.Calls())
+            {
+                if (call.Name == "chance") return false;
+                if (call.Name == "quest_is" || call.Name.StartsWith("field_", StringComparison.Ordinal) ||
+                    call.Name.StartsWith("rule_", StringComparison.Ordinal)) usesFields = true;
+            }
+        }
+        return usesFields;
+    }
+
+    private IReadOnlyList<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)> BuildLocations(
+        MapDefinition map, IReadOnlyDictionary<string, MapEventDefinition?>? previous = null)
     {
         var locations = new List<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)>(map.Locations.Count);
         foreach (var location in map.Locations)
         {
-            var mapEvent = FindTriggerEvent(map.Id, location);
+            var mapEvent = previous != null && !DependsOnFields(location)
+                ? previous.GetValueOrDefault(location.Id) : FindTriggerEvent(map.Id, location);
             if (mapEvent is null &&
                 (map.Kind == MapKind.Small ||
                  location.HideWhenNoEvent))

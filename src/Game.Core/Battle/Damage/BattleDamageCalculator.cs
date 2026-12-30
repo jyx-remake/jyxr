@@ -1,3 +1,4 @@
+using Game.Core.Engine;
 using Game.Core.Abstractions;
 using Game.Core.Affix;
 using Game.Core.Model;
@@ -23,7 +24,58 @@ public sealed class BattleDamageCalculator
         return CalculateSkillDamage(CreateSkillDamageContext(context));
     }
 
+    private static IBattleFormula Formula(BattleUnit source) =>
+        source.Rules?.Formula ?? StandardBattleFormula.Default;
+
     public BattleDamageCalculationContext CreateSkillDamageContext(BattleDamageContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var prepared = Formula(context.Source).Prepare(context);
+        if (prepared.Source != context.Source || prepared.Target != context.Target || prepared.Skill != context.Skill)
+            throw new InvalidOperationException("A formula cannot change the participants or skill.");
+        return prepared;
+    }
+
+    public BattleDamageResult CalculateSkillDamage(BattleDamageCalculationContext context) => Resolve(context, _random);
+    public BattleDamageResult EstimateSkillDamage(BattleDamageContext context) =>
+        EstimateSkillDamage(CreateSkillDamageContext(context));
+    public BattleDamageResult EstimateSkillDamage(BattleDamageCalculationContext context) => Resolve(context, null);
+
+    private static BattleDamageResult Resolve(BattleDamageCalculationContext context, IRandomService? random)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var result = Formula(context.Source).Resolve(context, random);
+        if (result.Amount < 0 || !(result.CriticalChance is >= 0 and <= 1) ||
+            !(result.DefenceReduction is >= 0 and <= 1) || (random == null && result.IsCritical))
+            throw new InvalidOperationException("Invalid battle formula result.");
+        return result;
+    }
+
+    public static double CalculateDefenceReduction(double defence) =>
+        0.9d - Math.Pow(0.9d, 0.02d * (defence + 50d));
+
+}
+
+/// <summary>Prepare runs before damage hooks. A null random source requests a deterministic estimate.</summary>
+public interface IBattleFormula
+{
+    bool Evades(BattleDamageContext context, IRandomService random) =>
+        Probability.RollChance(random, context.Source.Adjust(BattleRuleValue.Evasion,
+            context.Target.GetStat(StatType.Evasion), 1, context.Target, context.Skill.Id, skill: context.Skill));
+
+    bool CorrectMiss(BattleDamageContext context, IRandomService random) =>
+        Probability.RollChance(random, context.Source.Adjust(BattleRuleValue.Accuracy,
+            context.Source.GetStat(StatType.Accuracy), 1, context.Target, context.Skill.Id, skill: context.Skill));
+
+    BattleDamageCalculationContext Prepare(BattleDamageContext context);
+    BattleDamageResult Resolve(BattleDamageCalculationContext context, IRandomService? random);
+}
+
+public sealed class StandardBattleFormula : IBattleFormula
+{
+    public static StandardBattleFormula Default { get; } = new();
+
+    public BattleDamageCalculationContext Prepare(BattleDamageContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -81,7 +133,7 @@ public sealed class BattleDamageCalculator
         return damageContext;
     }
 
-    public BattleDamageResult CalculateSkillDamage(BattleDamageCalculationContext context)
+    public BattleDamageResult Resolve(BattleDamageCalculationContext context, IRandomService? random)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -105,81 +157,31 @@ public sealed class BattleDamageCalculator
             context.Evaluate(BattleDamageContextField.CriticalChance, context.CriticalChance),
             0d,
             1d);
+        criticalChance = context.Source.Adjust(BattleRuleValue.CriticalChance, criticalChance, 1, context.Target, context.Skill.Id, skill: context.Skill);
         var criticalMultiplier = Math.Max(
             1d,
             context.Evaluate(BattleDamageContextField.CriticalMultiplier, context.CriticalMultiplier));
         var defence = Math.Max(0d, context.Evaluate(BattleDamageContextField.TargetDefence, context.Defence));
-        var isCritical = Probability.RollChance(_random, criticalChance);
-        var rolledAttack = Roll(attackLow, attackHigh);
-        var defenceReduction = Math.Clamp(CalculateDefenceReduction(defence), 0d, 0.9d);
-        var baseAmount = rolledAttack * (isCritical ? criticalMultiplier : 1d) * (1d - defenceReduction);
-        var amount = (int)context.Evaluate(BattleDamageContextField.FinalDamage, baseAmount);
-
+        var isCritical = random != null && Probability.RollChance(random, criticalChance);
+        var attack = random == null ? (attackLow + attackHigh) / 2d : Roll(random, attackLow, attackHigh);
+        var reduction = Math.Clamp(BattleDamageCalculator.CalculateDefenceReduction(defence), 0d, 0.9d);
+        var factor = random == null ? 1 + criticalChance * (criticalMultiplier - 1) : isCritical ? criticalMultiplier : 1d;
+        var share = random == null ? criticalChance * criticalMultiplier / factor : isCritical ? 1d : 0d;
+        var amount = (int)context.Evaluate(BattleDamageContextField.FinalDamage, attack * factor * (1d - reduction));
         return new BattleDamageResult(
-            Math.Max(0, amount),
-            isCritical,
-            criticalChance,
-            defenceReduction);
+            (int)context.Source.Adjust(BattleRuleValue.SkillDamage, Math.Max(0, amount), 10_000_000,
+                context.Target, context.Skill.Id, skill: context.Skill, criticalDamageShare: share),
+            isCritical, criticalChance, reduction);
     }
 
-    public BattleDamageResult EstimateSkillDamage(BattleDamageContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        return EstimateSkillDamage(CreateSkillDamageContext(context));
-    }
-
-    public BattleDamageResult EstimateSkillDamage(BattleDamageCalculationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        if (context.Skill.Power <= 0)
-        {
-            return new BattleDamageResult(0, IsCritical: false, CriticalChance: 0d, DefenceReduction: 0d);
-        }
-
-        var attackLow = context.Evaluate(
-            BattleDamageContextField.SourceAttackLow,
-            context.Evaluate(BattleDamageContextField.SourceAttack, context.AttackLow));
-        var attackHigh = context.Evaluate(
-            BattleDamageContextField.SourceAttackHigh,
-            context.Evaluate(BattleDamageContextField.SourceAttack, context.AttackHigh));
-        if (attackHigh < attackLow)
-        {
-            (attackLow, attackHigh) = (attackHigh, attackLow);
-        }
-
-        var criticalChance = Math.Clamp(
-            context.Evaluate(BattleDamageContextField.CriticalChance, context.CriticalChance),
-            0d,
-            1d);
-        var criticalMultiplier = Math.Max(
-            1d,
-            context.Evaluate(BattleDamageContextField.CriticalMultiplier, context.CriticalMultiplier));
-        var defence = Math.Max(0d, context.Evaluate(BattleDamageContextField.TargetDefence, context.Defence));
-        var averagedAttack = (attackLow + attackHigh) / 2d;
-        var defenceReduction = Math.Clamp(CalculateDefenceReduction(defence), 0d, 0.9d);
-        var baseAmount = averagedAttack * (1d + criticalChance * (criticalMultiplier - 1d)) * (1d - defenceReduction);
-        var amount = (int)context.Evaluate(BattleDamageContextField.FinalDamage, baseAmount);
-
-        return new BattleDamageResult(
-            Math.Max(0, amount),
-            IsCritical: false,
-            criticalChance,
-            defenceReduction);
-    }
-
-    public static double CalculateDefenceReduction(double defence) =>
-        0.9d - Math.Pow(0.9d, 0.02d * (defence + 50d));
-
-    private double Roll(double lowInclusive, double highInclusive)
+    private static double Roll(IRandomService random, double lowInclusive, double highInclusive)
     {
         if (Math.Abs(highInclusive - lowInclusive) < double.Epsilon)
         {
             return lowInclusive;
         }
 
-        return lowInclusive + (highInclusive - lowInclusive) * _random.NextDouble();
+        return lowInclusive + (highInclusive - lowInclusive) * random.NextDouble();
     }
 
     private static InternalSkillInstance? GetEquippedInternalSkill(CharacterInstance character) =>
@@ -252,14 +254,6 @@ public sealed class BattleDamageCalculator
         }
     }
 
-    private sealed class SharedRandomService : IRandomService
-    {
-        public static SharedRandomService Instance { get; } = new();
-
-        public double NextDouble() => Random.Shared.NextDouble();
-
-        public int Next(int minInclusive, int maxExclusive) => Random.Shared.Next(minInclusive, maxExclusive);
-    }
 }
 
 public sealed record BattleDamageContext(

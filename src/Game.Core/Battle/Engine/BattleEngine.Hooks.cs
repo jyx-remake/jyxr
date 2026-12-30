@@ -91,7 +91,7 @@ public sealed partial class BattleEngine
             },
             executionMode,
             recordEvents: false);
-        return Math.Max(0, context.MpCost ?? skill.MpCost);
+        return (int)unit.Adjust(BattleRuleValue.MpCost, Math.Max(0, context.MpCost ?? skill.MpCost), 1_000_000, contentId: skill.Id);
     }
 
 }

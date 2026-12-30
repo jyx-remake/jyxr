@@ -17,6 +17,9 @@ public sealed class SaveGameService
 
 	private GameState State => _session.State;
 	internal bool IsRestoring { get; private set; }
+	public string SlotTitle { get; private set; } = "";
+
+	public void RecordSlot(string title) => SlotTitle = title ?? throw new ArgumentNullException(nameof(title));
 	private IContentRepository ContentRepository => _session.ContentRepository;
 
 	public SaveGame CreateSave()
@@ -52,17 +55,19 @@ public sealed class SaveGameService
 		return saveGame;
 	}
 
-	public void LoadSave(SaveGame saveGame)
+	public void LoadSave(SaveGame saveGame) => LoadSave(saveGame, "");
+
+	public void LoadSave(SaveGame saveGame, string slotTitle)
 	{
-		RestoreState(saveGame);
+		ArgumentNullException.ThrowIfNull(slotTitle);
+		RestoreState(saveGame, slotTitle);
 		_session.Events.Publish(new SaveLoadedEvent());
 		_logger.Info($"Loaded save game with {saveGame.Characters.Count} character(s).");
 	}
 
-	internal void RestoreState(SaveGame saveGame)
+	internal void RestoreState(SaveGame saveGame, string? slotTitle = null)
 	{
 		ArgumentNullException.ThrowIfNull(saveGame);
-		_session.PlayTimeService.Stop();
 
 		var adventure = saveGame.RestoreAdventureState();
 		var characters = saveGame.RestoreCharacters(ContentRepository, _session.Config);
@@ -100,8 +105,7 @@ public sealed class SaveGameService
 		IsRestoring = true;
 		try
 		{
-			_session.PlayTimeService.Stop();
-			_session.ReplaceState(state);
+			_session.ReplaceState(state, stopPlayTime: true, slotTitle: slotTitle ?? SlotTitle);
 			_session.PlayTimeService.ResetInterval();
 			_session.ProfileService.RecordRoundReached(adventure.Round);
 		}

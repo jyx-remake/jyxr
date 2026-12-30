@@ -5,6 +5,21 @@
 
 ## 1. 执行边界
 
+### 插件战斗操作
+
+API 3 的 `battle.effects` 插件可在执行阶段使用 `IBattleMutationContext`。可绑定的时机为
+`OnBattleStart`、`BeforeActionStart`、`BeforeSkillCast`、`AfterSkillCast`、`OnHitConfirmed`、
+`OnDamageTaken`、`OnDamageDealt`、`OnDefeated`、`AfterRest` 和 `BeforeBuffRound`。
+最后一项只派发当前到期 Buff 自身的 Hook，在消耗持续回合前执行。施放前后可从 `Aim` 读取选定坐标。
+`AfterSkillCast` 中的 `CastTargets` 是原招结算前选出的目标，包含未命中者，不包含派生攻击的额外目标。
+
+- `Actions` 只在本次执行作用域有效。预览不能使用，插件也不应缓存战斗对象。用 `Read/Write` 按单位保存单场整数，键应带 MOD 前缀。
+- `Move/Swap` 处理强制位移。`Summon/Clone` 需要宿主注入内容，目标格不可用时返回空。可传入额外天赋 ID，只授予新单位。分身继承角色、装备、当前资源、冷却和 Buff 时间，独立计算行动条与使用次数。
+- `CastAt` 以给定坐标结算子技能，重算范围与目标，不再扣施放成本、触发施放前后 Hook 或结束行动。命中与伤害 Hook 仍可触发，派生条件应限制重复执行。
+- 自定义特技能从 `IBattleAbilityEffectContext.Aim` 取得施法中心，空地和派生施法也保留该坐标。`context.Summons` 和 Hook 的 `Actions.Summons` 仅在当前效果内有效，提供存活单位快照、周目和 `Create(definitionId, position, initialize)`。初始化回调可组合独立的角色记录，阵营、实例 ID 和角色定义由宿主确定。无效格返回空，成功后产生 `UnitSummoned`。
+- `SetCooldown` 调整当前冷却。`DrainHp` 至少保留一点生命且不触发受击，`Damage` 可致死并触发伤害流程。濒死时用 `IDefeatPreventionEffectContext.Revive` 恢复并自动记一次能力使用。
+- `GrantSilver` 通过宿主即时入账。无服务、会话终止或读档替换原状态时返回 false。
+
 - `BattleSkillExecutor` 负责编排技能的有序步骤。
 - 普通技能默认包含命中与伤害步骤；Special Skill 不进入默认伤害流程。
 - Special Skill 只执行自身 Buff 和显式 Effect；混合能力通过有序 Effect 表达。
@@ -69,3 +84,12 @@ Effect 和 Hook 只产出战斗消息，不直接依赖 Godot：
 - Trace 提供 Hook 和 Effect 链诊断。
 
 三类消息在同一命令批次中保持相对顺序，具体播放方式由宿主决定。
+
+### 插件规则与伤害阶段
+
+技能伤害规则的 `SkillKind` 区分普通招式、绝招和奥义。`LivingPlayerCount` 按战斗配置的玩家队伍统计存活单位，含存活的施法者（若属于玩家队伍）。`LivingAllyCount` 则统计施法者同队的其他存活单位。
+`IBattleMutationContext.DamageAmount` 在没有伤害事件时为空。伤害应用阶段可通过 `IDamageApplicationEffectContext.Actions` 调用当前作用域的战斗操作，预览时禁止改变状态。
+
+`BattleRuleValue.LegendChance` 在奥义满足招式、等级和附加条件后调整触发概率。输入为已计算悟性、词缀与特性的概率，`ContentId` 是候选奥义 ID，技能信息来自起手招式。结果限制到 0 至 1。未提供战场施法者时沿用角色概率。
+
+伤害预览和实际计算均可用 `BattleState.ReadUnitVariable(unit, key)` 读取当前战斗指定单位的变量，缺省为 0。其他战斗的单位即使 ID 相同也不能读取。写入仍须在非预览阶段使用 `BattleEffectActions.Write`。

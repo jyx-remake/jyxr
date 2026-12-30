@@ -35,6 +35,8 @@ public partial class BattleUnitView : Node2D
 
 	public string UnitId { get; private set; } = string.Empty;
 
+	public Sprite2D CharacterSprite => _sprite;
+
 	public override void _Ready()
 	{
 		_sprite = GetNode<Sprite2D>("%Sprite");
@@ -69,9 +71,9 @@ public partial class BattleUnitView : Node2D
 		UpdateBar(_hpBar, unit.Hp, unit.MaxHp, unit.IsPlayerUnit ? PlayerBarColor : EnemyBarColor);
 		UpdateBar(_mpBar, unit.Mp, unit.MaxMp, ManaBarColor);
 		UpdateBar(_gaugeBar, unit.ActionGauge, 100, GaugeBarColor);
-		UpdateRagePips(unit.Rage);
+		UpdateRagePips(unit.Rage, unit.RageLimit);
 		UpdateBuffList(unit.Buffs);
-		_tooltipHitArea.TooltipText = $"生命 {unit.Hp}/{unit.MaxHp}\n内力 {unit.Mp}/{unit.MaxMp}\n怒气 {unit.Rage}/{BattleUnit.MaxRage}";
+		_tooltipHitArea.TooltipText = $"生命 {unit.Hp}/{unit.MaxHp}\n内力 {unit.Mp}/{unit.MaxMp}\n怒气 {unit.Rage}/{unit.RageLimit}";
 		_activeArrow.Visible = unit.IsActing;
 		Visible = unit.IsAlive;
 		Modulate = Colors.White;
@@ -168,9 +170,9 @@ public partial class BattleUnitView : Node2D
 		bar.Modulate = color;
 	}
 
-	private void UpdateRagePips(int rage)
+	private void UpdateRagePips(int rage, int limit)
 	{
-		var currentRage = Math.Clamp(rage, 0, BattleUnit.MaxRage);
+		var currentRage = (int)Math.Ceiling((double)rage * _ragePips.GetChildCount() / limit);
 		for (var index = 0; index < _ragePips.GetChildCount(); index++)
 		{
 			if (_ragePips.GetChild(index) is not ColorRect pip)

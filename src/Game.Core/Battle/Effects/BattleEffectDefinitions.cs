@@ -177,7 +177,7 @@ public sealed record CustomBattleEffectDefinition(
     public override void Resolve(IContentRepository contentRepository)
     {
         ArgumentNullException.ThrowIfNull(contentRepository);
-        Invocation = CustomBattleEffectRegistry.Default.Bind(EffectId, Parameters);
+        Invocation = contentRepository.BattleEffects.Bind(EffectId, Parameters);
     }
 
     internal void ExecuteHook(BattleHookContext context)
@@ -208,7 +208,7 @@ public sealed record CustomAbilityBattleEffectDefinition(
     public override void Resolve(IContentRepository contentRepository)
     {
         ArgumentNullException.ThrowIfNull(contentRepository);
-        Invocation = CustomBattleEffectRegistry.Default.Bind(EffectId, Parameters);
+        Invocation = contentRepository.BattleEffects.Bind(EffectId, Parameters);
     }
 
     internal void ExecuteAbility(IBattleAbilityEffectContext context)

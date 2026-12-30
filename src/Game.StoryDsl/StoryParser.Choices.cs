@@ -11,6 +11,7 @@ internal sealed partial class StoryParser
         var text = line.Text[(separator + 1)..].Trim();
         string? style = null;
         string? voiceId = null;
+        string? expression = null;
         while (text.StartsWith("[#", StringComparison.Ordinal))
         {
             var closing = text.IndexOf(']');
@@ -22,10 +23,11 @@ internal sealed partial class StoryParser
             if (tag.Length != 2 || tag[1].Length == 0 ||
                 tag[1].Any(character => !char.IsLetterOrDigit(character) && character is not ('_' or '.' or '-')))
             {
-                throw Error(line, "展示标签必须使用 '[#style=样式ID]' 或 '[#voice=语音ID]' 格式。");
+                throw Error(line, "展示标签必须使用 '[#style=样式ID]'、'[#voice=语音ID]' 或 '[#expr=表情ID]' 格式。");
             }
             if (tag[0] == "style" && style is null) style = tag[1];
             else if (tag[0] == "voice" && voiceId is null) voiceId = tag[1];
+            else if (tag[0] == "expr" && expression is null) expression = tag[1];
             else throw Error(line, $"重复或未知的展示标签 '{tag[0]}'。");
             text = text[(closing + 1)..].Trim();
         }
@@ -40,7 +42,12 @@ internal sealed partial class StoryParser
             {
                 throw Error(line, "style 只能配置在 choice 的提示对白上。");
             }
-            return new DialogueStep(speaker, text, voiceId);
+            return new DialogueStep(speaker, text, voiceId, expression);
+        }
+
+        if (expression is not null)
+        {
+            throw Error(line, "expr 只能配置在普通对白上。");
         }
 
         if (style is not (null or "regular" or "bold"))

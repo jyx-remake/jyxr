@@ -8,8 +8,8 @@ namespace Game.Application;
 
 internal sealed class BattleStateFactory
 {
-    private const int GridWidth = 11;
-    private const int GridHeight = 4;
+
+
     private readonly GameSession _session;
     private readonly ProceduralBattleCharacterFactory _characterFactory;
     private readonly ZhenlongqijuBattleFactory _zhenlongqijuFactory;
@@ -163,7 +163,26 @@ internal sealed class BattleStateFactory
                 participant.Facing));
         }
 
-        var state = new BattleState(new BattleGrid(GridWidth, GridHeight), units, ruleSettings);
+        _session.RuntimeServices.TryGet<BattleRuleSet>(out var rules);
+        var gridDimensions = BattleGridDimensions.Resolve(battle.Grid, Config.BattleGrid);
+        var blockedCells = battle.BlockedCells ?? Config.BattleBlockedCells
+            .Where(cell => cell.X >= 0 && cell.X < gridDimensions.Width && cell.Y >= 0 && cell.Y < gridDimensions.Height);
+        var origin = State;
+        var state = new BattleState(new BattleGrid(gridDimensions, blockedCells), units, ruleSettings,
+            rules, battle.Id, origin.Story.Fields, message => _session.DiagnosticLogger.Warning(message))
+        {
+            ActionPolicy = _session.RuntimeServices.TryGet<BattleActionPolicy>(out var policy)
+                ? policy : BattleActionScope.Allow,
+            Formula = _session.RuntimeServices.TryGet<IBattleFormula>(out var formula)
+                ? formula : StandardBattleFormula.Default,
+            EffectServices = new(ContentRepository, Config, amount =>
+            {
+                if (!ReferenceEquals(State, origin) || _session.Execution.IsTerminal) return false;
+                origin.Currency.AddSilver(amount);
+                _session.Events.Publish(new CurrencyChangedEvent());
+                return true;
+            })
+        };
         if (!state.Units.Any(unit => unit.Team == PlayerTeam))
         {
             throw new InvalidOperationException($"Battle '{battle.Id}' must contain at least one player team unit.");
@@ -191,7 +210,7 @@ internal sealed class BattleStateFactory
             var character = CharacterMapper.CreateInitial(
                 $"battle_{index}_{definition.Id}",
                 definition,
-                tempFactory);
+                tempFactory, Config);
             if (participant.Team != PlayerTeam)
             {
                 _characterFactory.ApplyDifficultyRandomTalents(character, battleDifficulty);

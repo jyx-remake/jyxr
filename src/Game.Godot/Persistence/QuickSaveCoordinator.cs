@@ -76,7 +76,7 @@ public partial class QuickSaveCoordinator : Node
 				return;
 			}
 
-			GameFlow.LoadSave(envelope.SaveGame);
+			GameFlow.LoadSave(envelope.SaveGame, LocalSaveId.Quick.Title);
 			Game.Audio.PlaySfx("音效.装备");
 			UIRoot.Instance.ShowToast("已读取快速存档");
 		}

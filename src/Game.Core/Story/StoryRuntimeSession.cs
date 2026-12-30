@@ -136,11 +136,12 @@ internal sealed partial class StoryRuntimeSession(
         IReadOnlyList<Step> steps,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        foreach (var step in steps)
+        for (var i = 0; i < steps.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
 
-            await foreach (var result in ExecuteStepAsync(step, ct))
+            var next = i + 1 < steps.Count ? steps[i + 1] : null;
+            await foreach (var result in ExecuteStepAsync(steps[i], next, ct))
             {
                 yield return result;
                 if (result.IsControl)
@@ -153,12 +154,22 @@ internal sealed partial class StoryRuntimeSession(
 
     private async IAsyncEnumerable<StepResult> ExecuteStepAsync(
         Step step,
+        Step? next,
         [EnumeratorCancellation] CancellationToken ct)
     {
         switch (step)
         {
             case DialogueStep dialogue:
-                var context = new DialogueContext(dialogue.Speaker, dialogue.Text, dialogue.VoiceId);
+                var context = new DialogueContext(dialogue.Speaker, dialogue.Text, dialogue.VoiceId, dialogue.Expression)
+                {
+                    NextPortrait = next is DialogueStep line ? new DialoguePortraitHint(line.Speaker, line.Expression) : null,
+                    NextScene = next switch
+                    {
+                        BattleStep fight => new StorySceneHint(StorySceneKind.Battle, fight.BattleId),
+                        CommandStep action => StorySceneHint.FromCommand(action.Call),
+                        _ => null
+                    }
+                };
                 yield return StepResult.FromEvent(new DialogueReadyEvent(context));
                 await host.DialogueAsync(context, ct);
                 yield break;

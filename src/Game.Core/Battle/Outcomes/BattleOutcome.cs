@@ -25,11 +25,11 @@ public static class BattleOutcomeEvaluator
             .Take(2)
             .ToArray();
 
-        return livingTeams.Length switch
+        return state.Rules.Victory(livingTeams.Length switch
         {
             0 => BattleOutcome.Draw,
             1 => new BattleOutcome(BattleOutcomeKind.Winner, livingTeams[0]),
             _ => BattleOutcome.Ongoing,
-        };
+        });
     }
 }

@@ -9,6 +9,19 @@ namespace Game.Tests;
 public sealed class SpecialBattleServiceTests
 {
     [Fact]
+    public async Task ReplacedTrialCannotMarkNewPartyAsCompleted()
+    {
+        var reward = CreateItem("rare_reward");
+        var session = CreateSession(CreateTwoStageTower(reward.Id), reward);
+        var replacement = new GameState();
+        var host = new TowerRuntimeHost([["hero"]], [true]) { DuringBattle = () => session.ReplaceState(replacement) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await session.SpecialBattleService.RunTrialAsync(host));
+        Assert.Same(replacement, session.State);
+        Assert.Empty(replacement.SpecialBattle.TrialCompletedCharacterIds);
+    }
+
+    [Fact]
     public async Task TowerRewardClaimsAreScopedByTowerStageAndReward()
     {
         var reward = CreateItem("rare_reward");
@@ -340,9 +353,14 @@ public sealed class SpecialBattleServiceTests
             CancellationToken cancellationToken) =>
             ValueTask.FromResult(_selectedCharacterIds.Dequeue());
 
+        public Action? DuringBattle { get; init; }
+
         public ValueTask<bool> RunBattleAsync(
             SpecialBattleRequest request,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromResult(_battleResults.Dequeue());
+            CancellationToken cancellationToken)
+        {
+            DuringBattle?.Invoke();
+            return ValueTask.FromResult(_battleResults.Dequeue());
+        }
     }
 }

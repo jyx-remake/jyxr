@@ -135,6 +135,14 @@ public partial class ModItemCard : PanelContainer
 			parts.Add($"依赖：{string.Join("、", manifest.ResolvedDependencies)}");
 		}
 
+		if (manifest.ResolvedAssemblies.Count > 0)
+		{
+			var mode = manifest.RequiresCode ? "必须启用" : "可降级";
+			parts.Add($"含代码模块（{manifest.ResolvedAssemblies.Count}，{mode}）");
+			if (manifest.ApiVersion is int api) parts.Add($"插件 API {api}");
+			if (manifest.Capabilities is { Count: > 0 } names) parts.Add(string.Join("、", names));
+		}
+
 		if (!string.IsNullOrWhiteSpace(manifest.Description))
 		{
 			parts.Add(manifest.Description.Trim());

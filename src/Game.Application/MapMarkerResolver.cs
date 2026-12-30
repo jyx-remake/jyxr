@@ -4,7 +4,7 @@ using Game.Core.Model;
 
 namespace Game.Application;
 
-public enum MapMarkerKind { Tracked, Active, Available }
+public enum MapMarkerKind { Tracked, Available, Active }
 public sealed record MapMarker(MapMarkerKind Kind, string Title, string Objective, string Destination);
 
 /// <summary>Static links give direction only. Never evaluate map event conditions or roll an encounter here.</summary>
@@ -13,7 +13,7 @@ public sealed class MapMarkerResolver
     private readonly IContentRepository _content;
     private readonly Dictionary<string, HashSet<string>> _parents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<QuestTarget>> _stories = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Dictionary<string, int>> _distances = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Target, bool Regional), Dictionary<string, int>> _distances = new();
     private readonly List<(QuestTarget Target, MapMarker Marker)> _directions = [];
 
     internal MapMarkerResolver(IContentRepository content)
@@ -45,7 +45,9 @@ public sealed class MapMarkerResolver
         {
             var kind = quest.Tracked ? MapMarkerKind.Tracked :
                 quest.Status == QuestStatus.Available ? MapMarkerKind.Available : MapMarkerKind.Active;
-            _directions.Add((place, new(kind, quest.Title, text, Describe(place))));
+            _directions.Add((place, quest.InBook
+                ? new MapMarker(kind, quest.Title, text, Describe(place))
+                : new MapMarker(kind, "", quest.Text, "")));
         }
     }
 
@@ -84,9 +86,8 @@ public sealed class MapMarkerResolver
             else
             {
                 if (selected.StaticMapId is not { } next) continue;
-                // Avoid marking every exit in town for other regions unless the player is tracking it.
-                if (marker.Kind != MapMarkerKind.Tracked && _content.GetMap(mapId).Kind != MapKind.Large) continue;
-                var distances = DistancesTo(target.MapId!);
+                if (marker.Kind == MapMarkerKind.Active && _content.GetMap(mapId).Kind != MapKind.Large) continue;
+                var distances = DistancesTo(target.MapId!, regional: marker.Kind == MapMarkerKind.Available);
                 if (!distances.TryGetValue(mapId, out int hops) ||
                     !distances.TryGetValue(next, out int remaining) || remaining != hops - 1) continue;
             }
@@ -95,19 +96,21 @@ public sealed class MapMarkerResolver
         return best;
     }
 
-    private Dictionary<string, int> DistancesTo(string target)
+    private Dictionary<string, int> DistancesTo(string target, bool regional)
     {
-        if (_distances.TryGetValue(target, out var distances)) return distances;
+        if (_distances.TryGetValue((target, regional), out var distances)) return distances;
         distances = new(StringComparer.Ordinal) { [target] = 0 };
         var pending = new Queue<string>();
         pending.Enqueue(target);
         while (pending.TryDequeue(out var map))
         {
+            // Keep the world entrance reachable, but never route discovery through it.
+            if (regional && _content.GetMap(map).Kind == MapKind.Large) continue;
             if (!_parents.TryGetValue(map, out var parents)) continue;
             foreach (var parent in parents)
                 if (distances.TryAdd(parent, distances[map] + 1)) pending.Enqueue(parent);
         }
-        return _distances[target] = distances;
+        return _distances[(target, regional)] = distances;
     }
 
 }

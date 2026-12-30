@@ -38,6 +38,10 @@ public sealed class BattleBuffInstance
 
     public int TicksUntilRound { get; private set; }
 
+    internal BattleBuffInstance Snapshot(string original, string copy) =>
+        new(Definition, Level, RemainingTurns, SourceUnitId == original ? copy : SourceUnitId, AppliedAtActionSerial)
+        { TicksUntilRound = TicksUntilRound };
+
     public bool IsExpired => RemainingTurns <= 0;
 
     public void Strengthen(int levelDelta, int turnDelta)

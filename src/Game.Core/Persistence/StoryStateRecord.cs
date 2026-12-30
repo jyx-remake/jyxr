@@ -9,7 +9,17 @@ public sealed record StoryStateRecord(
     string? LastStoryId,
     IReadOnlyList<StoryTimeKeyRecord>? TimeKeys = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    QuestBookRecord? Quests = null);
+    QuestBookRecord? Quests = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<FieldRecord>? Fields = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ModStateRecord>? ModStates = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, int>? CompletedStoryCounts = null);
+
+public sealed record ModStateRecord(string Id, int Version, System.Text.Json.JsonElement Data);
+
+public sealed record FieldRecord(string Id, string Target, string TargetId, StoryVariableRecord Value, int Version = 1);
 
 public sealed record QuestBookRecord(
     IReadOnlyDictionary<string, string> Stages,

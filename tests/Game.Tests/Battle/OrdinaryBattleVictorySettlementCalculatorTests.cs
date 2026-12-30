@@ -12,6 +12,21 @@ namespace Game.Tests;
 public sealed class OrdinaryBattleVictorySettlementCalculatorTests
 {
     [Fact]
+    public void SettlementUsesTheProvidedRandomStreamForGold()
+    {
+        var state = new BattleState(new BattleGrid(4, 4),
+            [CreateUnit("hero", 1, 1, new(0, 0)), CreateUnit("enemy", 2, 1, new(3, 0))]);
+        var expected = new Random(41);
+        var random = new Game.Core.Engine.DeterministicRandomService(41);
+        for (var i = 0; i < 20; i++)
+        {
+            var result = OrdinaryBattleVictorySettlementCalculator.Calculate(state, 0.5, random: random);
+            Assert.Equal(expected.NextDouble() < 0.5, result.Rewards.Any());
+        }
+        Assert.Equal(expected.NextDouble(), random.NextDouble());
+    }
+
+    [Fact]
     public void Calculate_UsesLegacyOrdinaryBattleExperienceAndCurrencyFormulas()
     {
         var state = new BattleState(
@@ -37,6 +52,23 @@ public sealed class OrdinaryBattleVictorySettlementCalculatorTests
         Assert.Equal(expectedExperience, settlement.ExperiencePerMember);
         Assert.Equal(expectedSilver, settlement.Silver);
         Assert.Empty(settlement.Rewards);
+    }
+
+    [Fact]
+    public void SummonsDoNotIncreaseRewardsOrDiluteThePartyShare()
+    {
+        var hero = CreateUnit("hero", 1, 10, new(0, 0));
+        var enemy = CreateUnit("enemy", 2, 20, new(2, 0));
+        var state = new BattleState(new BattleGrid(4, 4), [hero, enemy]);
+        var before = OrdinaryBattleVictorySettlementCalculator.Calculate(state, 0);
+        using var command = state.BeginCommand();
+        state.AddSummon(CreateUnit("helper", 1, 10, new(0, 1)));
+        state.AddSummon(CreateUnit("decoy", 2, 30, new(2, 1)));
+        var after = OrdinaryBattleVictorySettlementCalculator.Calculate(state, 0);
+        Assert.Equal(4, state.Units.Count);
+        Assert.Equal(2, state.InitialUnits.Count);
+        Assert.Equal(before.ExperiencePerMember, after.ExperiencePerMember);
+        Assert.Equal(before.Silver, after.Silver);
     }
 
     [Fact]
@@ -304,8 +336,12 @@ public sealed class OrdinaryBattleVictorySettlementCalculatorTests
         Assert.Equal("eligible残章", fragment.DisplayName);
     }
 
-    [Fact]
-    public void BattleServicePreviewVictorySettlement_CrazyDifficultyDropsInternalFragmentsWithRoundScaling()
+    [Theory]
+    [InlineData(null, 0, 0.5, 1)]
+    [InlineData(3, 1, 0, 1)]
+    [InlineData(2, 1, 0, 0)]
+    [InlineData(2, 1, 0.5, 1)]
+    public void CrazyFragmentBaseRateCanExpireIndependently(int? lastRound, double initial, double step, int expected)
     {
         var lowExternal = TestContentFactory.CreateExternalSkill("too_hard_external", hard: 9d);
         var internalSkill = TestContentFactory.CreateInternalSkill("eligible_internal", hard: 2d);
@@ -322,8 +358,9 @@ public sealed class OrdinaryBattleVictorySettlementCalculatorTests
             config: new GameConfig
             {
                 OrdinaryBattleDropChance = 0d,
-                CrazyModeCanzhangDropRate = 0d,
-                CrazyModeCanzhangDropRatePerRound = 0.5d,
+                CrazyModeCanzhangBaseRateLastRound = lastRound,
+                CrazyModeCanzhangDropRate = initial,
+                CrazyModeCanzhangDropRatePerRound = step,
                 CanzhangDropRateInternalRate = 1d,
                 CanzhangMaxHardInternalSkill = 8d,
             });
@@ -336,6 +373,11 @@ public sealed class OrdinaryBattleVictorySettlementCalculatorTests
 
         var settlement = PreviewOrdinarySettlement(session, battleState);
 
+        if (expected == 0)
+        {
+            Assert.Empty(settlement.Rewards.OfType<SkillMaxLevelRewardGrant>());
+            return;
+        }
         var fragment = Assert.Single(settlement.Rewards.OfType<SkillMaxLevelRewardGrant>());
         Assert.Equal(SkillFragmentKind.Internal, fragment.Kind);
         Assert.Equal("eligible_internal", fragment.SkillId);
@@ -591,6 +633,28 @@ public sealed class OrdinaryBattleVictorySettlementCalculatorTests
         session.BattleService.PreviewVictorySettlement(
             state,
             new OrdinaryBattleRequest("settlement", []));
+
+    [Fact]
+    public void RewardRulesComposeInPreviewWithoutCreditingCurrency()
+    {
+        var registry = Game.Application.Mods.ModRuntimeRegistry.CreateDefault();
+        foreach (int amount in new[] { 10, 20 })
+            registry.Decorate<BattleRewardRule>(previous => (id, random, settlement) =>
+            {
+                Assert.Equal("settlement", id);
+                var original = previous(id, random, settlement);
+                return original with { Rewards = [..original.Rewards, new YuanbaoRewardGrant(amount)] };
+            }, "test");
+        var state = new GameState();
+        var session = new GameSession(state, TestContentFactory.CreateRepository(battles: [CreateSettlementBattle()]),
+            runtimeServices: registry);
+        var battle = new BattleState(new BattleGrid(4, 4),
+            [CreateUnit("hero", 1, 1, new(0, 0)), CreateUnit("enemy", 2, 1, new(3, 0))]);
+        var before = session.Profile.Yuanbao;
+        var result = PreviewOrdinarySettlement(session, battle);
+        Assert.Equal(new[] { 10, 20 }, result.Rewards.OfType<YuanbaoRewardGrant>().TakeLast(2).Select(g => g.Quantity));
+        Assert.Equal(before, session.Profile.Yuanbao);
+    }
 
     private static BattleDefinition CreateSettlementBattle() =>
         new() { Id = "settlement", Name = "settlement", Background = "battle_bg/test" };

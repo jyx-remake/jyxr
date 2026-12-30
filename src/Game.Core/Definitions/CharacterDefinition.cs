@@ -21,7 +21,8 @@ public sealed record CharacterDefinition(
     string? GrowTemplate = null,
     bool ArenaEnabled = false,
     IReadOnlyList<string>? SpecialSkillIds = null,
-    string? Biography = null)
+    string? Biography = null,
+    StandingPortraitDefinition? StandingPortrait = null)
 {
     [JsonIgnore]
     public IReadOnlyList<TalentDefinition> Talents { get; private set; } = [];

@@ -22,13 +22,13 @@ internal static class ModContentLoader
     private const string GameConfigFileName = "game-config.json";
     private const string PatchFilePattern = "*.patch.json";
 
-    public static LoadedModContent Load(IReadOnlyList<ModContentInput> inputs)
+    public static LoadedModContent Load(IReadOnlyList<ModContentInput> inputs, JsonContentLoader loader)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         JsonContentLoader.Ensure(inputs.Count > 0, "At least one mod is required.");
         JsonContentLoader.Ensure(inputs[0].Required, "The first mod must be the required primary package.");
 
-        var catalog = new RawContentCatalog();
+        var catalog = new RawContentCatalog(inputs);
         var stories = new StoryContentCatalog(catalog.Warnings);
         foreach (var input in inputs)
         {
@@ -49,7 +49,15 @@ internal static class ModContentLoader
         VoiceCatalogLoader.Load(config.Voices, inputs);
         ValidateConfig(config);
         var package = BuildPackage(catalog);
-        var repository = new JsonContentLoader().LoadFromPackage(package, stories.BuildScripts());
+        foreach (var gear in package.Items.OfType<Game.Core.Definitions.EquipmentDefinition>())
+            JsonContentLoader.Ensure(config.FindSlot(gear.SlotType) != null,
+                $"Equipment '{gear.Id}' uses undeclared slot '{gear.SlotType}'.");
+        var repository = loader.LoadFromPackage(
+            package,
+            stories.BuildScripts(),
+            catalog.Sources,
+            config.BattleGrid,
+            config.BattleBlockedCells);
         JsonContentLoader.Ensure(repository.TryGetStorySegment(config.InitialStorySegmentId, out _),
             $"Game config initialStorySegmentId '{config.InitialStorySegmentId}' references a missing story segment.");
         JsonContentLoader.ValidateGameConfigMediaReferences(config, repository);
@@ -332,6 +340,8 @@ internal static class ModContentLoader
         var values = operation["values"] as JsonArray
             ?? throw new ContentLoadException($"{source.Description} {op} operation requires array 'values'.");
         var clones = values.Select(static value => value?.DeepClone()).ToArray();
+        foreach (var value in clones)
+            catalog.Sources.Patch(target.Kind, target.Id, resolved.Address, value, source.ModId, source.Description);
         if (op == "append")
         {
             foreach (var value in clones)
@@ -369,7 +379,9 @@ internal static class ModContentLoader
             ?? throw new ContentLoadException($"{source.Description} {op} operation requires object 'value'.");
         var insertedId = GetRequiredString(value, "id", source.Description);
         EnsureListIdMissing(list, insertedId, target, resolved.Address, source);
-        list.Insert(op == "insertBefore" ? anchor.Index : anchor.Index + 1, value.DeepClone());
+        var inserted = value.DeepClone();
+        catalog.Sources.Patch(target.Kind, target.Id, resolved.Address, inserted, source.ModId, source.Description);
+        list.Insert(op == "insertBefore" ? anchor.Index : anchor.Index + 1, inserted);
         ValidateListIds(list, target, resolved.Address, source);
         catalog.RecordAppend(target, resolved.Address, source);
     }
@@ -399,7 +411,7 @@ internal static class ModContentLoader
         list.RemoveAt(item.Index);
         var anchor = FindListItem(list, anchorId, target, resolved.Address, source);
         list.Insert(op == "moveBefore" ? anchor.Index : anchor.Index + 1, moved);
-        catalog.RecordWrite(target, resolved.Address, previous, list, source);
+        catalog.RecordWrite(target, resolved.Address, previous, list, source, reordered: true);
     }
 
     private static void SetAtPath(
@@ -435,7 +447,7 @@ internal static class ModContentLoader
             $"{source.Description} set value must preserve list item id '{last.Id}'.");
         var listItemAddress = parent.Address + "/@" + EscapePointer(last.Id!);
         catalog.RecordWrite(target, listItemAddress, selected.Node, replacement, source);
-        list[selected.Index] = replacement.DeepClone();
+        list[selected.Index] = replacement;
     }
 
     private static void RemoveAtPath(
@@ -706,8 +718,67 @@ internal static class ModContentLoader
         }
     }
 
+    private static void ValidateActivities(GameConfig config)
+    {
+        static bool ValidIds(IReadOnlyList<string>? ids) =>
+            ids != null && !ids.Any(string.IsNullOrWhiteSpace);
+
+        var battles = config.SpecialBattles;
+        JsonContentLoader.Ensure(battles != null && ValidIds([
+            battles.TrialBattleId, battles.TrialLoseStoryId, battles.TrialWinFallbackStoryId,
+            battles.TrialWinStoryPrefix, battles.HuashanTowerId, battles.HuashanWinStoryId,
+            battles.ZhenlongqijuBattleId, battles.ZhenlongqijuWinStoryId, battles.ZhenlongqijuLoseStoryId,
+            battles.DefaultTowerRewardId, battles.ArenaPrefix]),
+            "gameConfig.specialBattles requires non-empty IDs and prefixes.");
+
+        var training = config.Training;
+        JsonContentLoader.Ensure(training is { InitialLevelLimit: > 0, Stages: not null } &&
+            ValidIds(training.UniqueRewardIds) && training.Stages.All(stage =>
+                stage is { LevelLimit: > 0 } && !string.IsNullOrWhiteSpace(stage.StoryId)),
+            "gameConfig.training requires positive level limits and non-empty IDs.");
+
+        var enemies = config.RandomEnemies;
+        JsonContentLoader.Ensure(enemies is { TemplateIds.Count: > 0 } &&
+            !string.IsNullOrWhiteSpace(enemies.InternalSkillId) && ValidIds(enemies.TemplateIds) &&
+            ValidIds(enemies.FemaleOnlyTalentIds) && ValidIds(enemies.ExcludedFemaleTalentIds) &&
+            !enemies.FemaleOnlyTalentIds.Intersect(enemies.ExcludedFemaleTalentIds).Any(),
+            "gameConfig.randomEnemies requires templates, an internal skill and disjoint talent restrictions.");
+    }
+
     private static void ValidateConfig(GameConfig config)
     {
+        JsonContentLoader.Ensure(config.BattleGrid is { IsValid: true },
+            $"gameConfig.battleGrid requires width in [{BattleGridDimensions.MinWidth},{BattleGridDimensions.MaxWidth}] " +
+            $"and height in [{BattleGridDimensions.MinHeight},{BattleGridDimensions.MaxHeight}].");
+        var blockedCells = new HashSet<GridPosition>();
+        foreach (var cell in config.BattleBlockedCells)
+        {
+            JsonContentLoader.Ensure(
+                cell.X >= 0 && cell.X < config.BattleGrid.Width && cell.Y >= 0 && cell.Y < config.BattleGrid.Height,
+                $"gameConfig.battleBlockedCells cell ({cell.X}, {cell.Y}) exceeds battleGrid size {config.BattleGrid.Width}x{config.BattleGrid.Height}.");
+            JsonContentLoader.Ensure(blockedCells.Add(cell),
+                $"gameConfig.battleBlockedCells cell ({cell.X}, {cell.Y}) is duplicated.");
+        }
+        ValidateActivities(config);
+        JsonContentLoader.Ensure(config.StrengthTrainingItemIds is { Count: > 0 } &&
+            config.StrengthTrainingItemIds.All(static id => !string.IsNullOrWhiteSpace(id)),
+            "gameConfig.strengthTrainingItemIds must contain at least one non-empty item ID.");
+        foreach (var tier in config.LightnessTrainingRewardTiers)
+        {
+            JsonContentLoader.Ensure(tier is not null,
+                "gameConfig.lightnessTrainingRewardTiers cannot contain null entries.");
+            JsonContentLoader.Ensure(tier!.MinSeconds >= 0 && (tier.MaxSeconds is null || tier.MaxSeconds.Value >= tier.MinSeconds),
+                $"gameConfig.lightnessTrainingRewardTiers has invalid range [{tier.MinSeconds}, {tier.MaxSeconds?.ToString() ?? "null"}].");
+            JsonContentLoader.Ensure(tier.ItemIds is { Count: > 0 } && tier.ItemIds.All(static id => !string.IsNullOrWhiteSpace(id)),
+                "gameConfig.lightnessTrainingRewardTiers entries must contain at least one non-empty item ID.");
+            JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(tier.Dialogue),
+                "gameConfig.lightnessTrainingRewardTiers entries must specify a non-empty dialogue.");
+        }
+        JsonContentLoader.Ensure(config.BattleBoardMargins is
+            {
+                Left: null or >= 0 and <= 600, Right: null or >= 0 and <= 600,
+                Top: null or >= 0 and <= 480, Bottom: null or >= 0 and <= 320
+            }, "gameConfig.battleBoardMargins requires left/right in [0,600], top in [0,480] and bottom in [0,320].");
         JsonContentLoader.Ensure(config.BattleVoice is
             {
                 AttackChance: >= 0 and <= 1, HurtChance: >= 0 and <= 1,
@@ -779,12 +850,14 @@ internal static class ModContentLoader
 
     private sealed record RawTarget(string Kind, string? Id, JsonObject Node, string Address, string OwnerKey);
 
-    private sealed class RawContentCatalog
+    private sealed class RawContentCatalog(IReadOnlyList<ModContentInput> inputs)
     {
+        public ExtensionSources Sources { get; } = new(inputs);
         private readonly Dictionary<string, OrderedDictionary<string, JsonObject>> _definitions =
             ContentTypeCatalog.All.ToDictionary(static spec => spec.Kind, static _ => new OrderedDictionary<string, JsonObject>(StringComparer.Ordinal), StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, string>> _definitionSources =
             ContentTypeCatalog.All.ToDictionary(static spec => spec.Kind, static _ => new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _arrayContributors = new(StringComparer.Ordinal);
         private readonly Dictionary<string, PatchWrite> _writes = new(StringComparer.Ordinal);
 
         public JsonObject? GameConfig { get; private set; }
@@ -805,6 +878,7 @@ internal static class ModContentLoader
             }
 
             _definitionSources[kind].Add(id, filePath);
+            Sources.Add(kind, id, modId, filePath);
         }
 
         public void SetGameConfig(JsonObject config, string modId, string filePath)
@@ -862,12 +936,13 @@ internal static class ModContentLoader
             RecordWrite(target, string.Empty, target.Node, null, source);
             _definitions[target.Kind].Remove(target.Id!);
             _definitionSources[target.Kind].Remove(target.Id!);
+            Sources.Remove(target.Kind, target.Id!);
         }
 
         public JsonArray DrainDefinitions(string kind)
         {
             var array = new JsonArray();
-            foreach (var value in _definitions[kind].Values)
+            foreach (var (id, value) in _definitions[kind])
             {
                 if (value.Parent is not null)
                 {
@@ -875,6 +950,7 @@ internal static class ModContentLoader
                         $"Definition '{kind}:{GetRequiredString(value, "id", kind)}' is still attached to a JSON parent during materialization.");
                 }
 
+                Sources.IndexWrites(kind, id, value);
                 array.Add(value);
             }
 
@@ -888,9 +964,20 @@ internal static class ModContentLoader
             string path,
             JsonNode? previous,
             JsonNode? current,
-            PatchSource source)
+            PatchSource source, bool reordered = false)
         {
             var key = target.OwnerKey + path;
+            if (!reordered || target.Kind == "field")
+                Sources.Patch(target.Kind, target.Id, path, current, source.ModId, source.Description);
+            // An array replacement can discard earlier appends even if no one ever set this path.
+            if (!reordered && previous is JsonArray &&
+                !JsonNode.DeepEquals(previous, current) && _arrayContributors.Remove(key, out var contributors))
+            {
+                foreach (var mod in contributors)
+                    if (mod != source.ModId)
+                        Warnings.Add(new ContentLoadWarning(target.Address + path, mod, source.ModId,
+                            $"Mod '{source.ModId}' replaces an array extended by mod '{mod}' at '{target.Address}{path}'."));
+            }
             if (_writes.TryGetValue(key, out var prior) &&
                 !string.Equals(prior.Source.ModId, source.ModId, StringComparison.Ordinal) &&
                 !JsonNode.DeepEquals(prior.Value, current))
@@ -907,7 +994,10 @@ internal static class ModContentLoader
 
         public void RecordAppend(RawTarget target, string path, PatchSource source)
         {
-            _writes[target.OwnerKey + path + "/$append/" + source.ModId] = new PatchWrite(source, null);
+            var key = target.OwnerKey + path;
+            if (!_arrayContributors.TryGetValue(key, out var contributors))
+                _arrayContributors.Add(key, contributors = new(StringComparer.Ordinal));
+            contributors.Add(source.ModId);
         }
 
         private sealed record PatchWrite(PatchSource Source, JsonNode? Value);

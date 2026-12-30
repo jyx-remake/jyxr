@@ -87,15 +87,7 @@ public sealed class InternalSkillInstance(
         }
     }
 
-    public int GetLevelUpExp(int currentLevel)
-    {
-        if (currentLevel < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(currentLevel));
-        }
-
-        return (int)(((currentLevel + 4d) / 4d) * ((Definition.Hard + 4d) / 4d) * 40d);
-    }
+    public int GetLevelUpExp(int currentLevel) => Owner.Growth.Skill.Required(this, currentLevel);
 
     public void SetState(int level, int exp)
     {

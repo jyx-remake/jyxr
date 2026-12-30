@@ -7,6 +7,9 @@ namespace Game.Godot.Audio;
 public partial class AudioManager : Node
 {
 	private const string SfxBusName = "SFX";
+	// Leave room for UI sounds and for the mixer to release interrupted tails.
+	private const int MaxContinuousSfx = 6;
+	private readonly List<long> _continuousSfx = new(MaxContinuousSfx);
 
 	public static AudioManager Instance { get; private set; } = null!;
 
@@ -162,12 +165,20 @@ public partial class AudioManager : Node
 	public override void _ExitTree()
 	{
 		_voiceOwner = null;
-		_crossfade?.Kill();
+		if (GodotObject.IsInstanceValid(_bgmPlayer)) StopBgm();
+		if (GodotObject.IsInstanceValid(_voicePlayer))
+		{
+			_voicePlayer.Stop();
+			_voicePlayer.Stream = null;
+		}
+		if (GodotObject.IsInstanceValid(_sfxPlayer)) _sfxPlayer.Stop();
+		_continuousSfx.Clear();
+		_sfxPlayback?.Dispose();
 		_duck?.Kill();
 		if (_backingBus > 0) AudioServer.SetBusVolumeDb(_backingBus, 0);
 	}
 
-	public void PlaySfx(string? reference)
+	public void PlaySfx(string? reference, bool limitConcurrency = false)
 	{
 		if (string.IsNullOrWhiteSpace(reference) || !Game.UserSettings.Current.SfxEnabled ||
 			Game.UserSettings.Current.SfxVolume <= 0)
@@ -181,10 +192,24 @@ public partial class AudioManager : Node
 			return;
 		}
 
+		if (limitConcurrency && _continuousSfx.Count >= MaxContinuousSfx)
+		{
+			_continuousSfx.RemoveAll(id => !_sfxPlayback.IsStreamPlaying(id));
+			if (_continuousSfx.Count >= MaxContinuousSfx)
+			{
+				_sfxPlayback.StopStream(_continuousSfx[0]);
+				_continuousSfx.RemoveAt(0);
+			}
+		}
+
 		var playbackId = _sfxPlayback.PlayStream(stream, bus: SfxBusName);
 		if (playbackId == AudioStreamPlaybackPolyphonic.InvalidId)
 		{
 			Game.Logger.Warning($"SFX polyphony exhausted, dropped sound: {reference}");
+		}
+		else if (limitConcurrency)
+		{
+			_continuousSfx.Add(playbackId);
 		}
 	}
 

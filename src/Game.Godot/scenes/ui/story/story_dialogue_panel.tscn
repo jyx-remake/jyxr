@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://ccv8pp0tiortu" path="res://UI/Story/StoryDialoguePanel.cs" id="1_script"]
 [ext_resource type="Texture2D" uid="uid://d4ck8mcd45xfr" path="res://assets/art/misc/dialogue_frame.png" id="2_frame"]
 [ext_resource type="PackedScene" uid="uid://cveba3f8kxvxc" path="res://scenes/ui/avatar_box/avatar_box.tscn" id="3_avatar"]
+[ext_resource type="Script" uid="uid://df7m3q8n1w6kp" path="res://UI/Story/DialoguePortraitView.cs" id="4_portrait_view"]
 
 [node name="StoryDialoguePanel" type="Control" unique_id=415902696]
 layout_mode = 3
@@ -14,27 +15,24 @@ grow_vertical = 2
 script = ExtResource("1_script")
 
 [node name="ContentRoot" type="Control" parent="." unique_id=1495609541]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -960.0
-offset_right = 960.0
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 1920.0
 offset_bottom = 1080.0
-grow_horizontal = 2
 mouse_filter = 2
 
 [node name="ShadowPanel" type="Panel" parent="ContentRoot" unique_id=504217441]
 unique_name_in_owner = true
-layout_mode = 0
-offset_left = 347.6103
-offset_top = 647.3161
-offset_right = 1567.6104
-offset_bottom = 985.3161
-scale = Vector2(1.1825043, 1.1825043)
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 348.0
+offset_top = 647.0
+offset_right = -129.0
+offset_bottom = 1047.0
 mouse_filter = 2
 
-[node name="Frame" type="TextureRect" parent="ContentRoot" unique_id=687102799]
+[node name="Frame" type="NinePatchRect" parent="ContentRoot" unique_id=687102799]
+unique_name_in_owner = true
 layout_mode = 0
 offset_left = 16.0
 offset_top = 372.0
@@ -43,6 +41,28 @@ offset_bottom = 1992.0
 scale = Vector2(0.4138765, 0.4138765)
 mouse_filter = 2
 texture = ExtResource("2_frame")
+patch_margin_left = 2052
+patch_margin_right = 1596
+
+[node name="PortraitViewport" type="Control" parent="ContentRoot" unique_id=741283951]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 0
+offset_right = 620.0
+offset_bottom = 1038.0
+mouse_filter = 2
+
+[node name="DialoguePortraitView" type="Control" parent="ContentRoot/PortraitViewport" unique_id=741283952]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_portrait_view")
 
 [node name="AvatarBox" parent="ContentRoot" unique_id=55954989 instance=ExtResource("3_avatar")]
 unique_name_in_owner = true
@@ -89,10 +109,12 @@ visible_characters_behavior = 1
 
 [node name="SkipButton" type="Button" parent="ContentRoot" unique_id=54483169]
 unique_name_in_owner = true
-layout_mode = 0
-offset_left = 1383.0
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -537.0
 offset_top = 564.0
-offset_right = 1547.9043
+offset_right = -372.0957
 offset_bottom = 624.0
 scale = Vector2(1.1825043, 1.1825043)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)

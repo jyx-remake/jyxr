@@ -16,6 +16,14 @@ public sealed class BattleGrid
         _blocked = blocked?.ToHashSet() ?? [];
     }
 
+    public BattleGrid(BattleGridDimensions dimensions, IEnumerable<GridPosition>? blocked = null)
+        : this(
+            (dimensions ?? throw new ArgumentNullException(nameof(dimensions))).Width,
+            dimensions.Height,
+            blocked)
+    {
+    }
+
     public int Width { get; }
 
     public int Height { get; }

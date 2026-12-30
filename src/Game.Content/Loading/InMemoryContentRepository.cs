@@ -8,6 +8,7 @@ namespace Game.Content.Loading;
 
 public sealed class InMemoryContentRepository : IContentRepository
 {
+	public Core.Battle.CustomBattleEffectRegistry BattleEffects { get; init; } = Core.Battle.CustomBattleEffectRegistry.Default;
 	public required Dictionary<string, BattleDefinition> Battles { get; init; }
 	public required Dictionary<string, ScopedBattleEffectDefinition> ScopedBattleEffects { get; init; }
 	public required Dictionary<string, CharacterDefinition> Characters { get; init; }
@@ -91,6 +92,7 @@ public sealed class InMemoryContentRepository : IContentRepository
 
 	public IReadOnlyList<WorldTriggerDefinition> GetWorldTriggers() => WorldTriggers;
 	public IReadOnlyDictionary<string, QuestDefinition> GetQuests() => Quests;
+	public ModExtensions Extensions { get; init; } = new();
 
 	public ResourceDefinition GetResource(string id) => Resources[id];
 	public bool TryGetResource(string id, [NotNullWhen(true)] out ResourceDefinition? definition) =>

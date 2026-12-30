@@ -7,17 +7,22 @@ public sealed class StoryState
 {
     private readonly Dictionary<string, ExpressionValue> _variables = new(StringComparer.Ordinal);
     private readonly HashSet<string> _completedStoryIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _completedStoryCounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StoryTimeKeyState> _timeKeys = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, ExpressionValue> Variables => _variables;
 
     public IReadOnlyCollection<string> CompletedStoryIds => _completedStoryIds;
 
+    public IReadOnlyDictionary<string, int> CompletedStoryCounts => _completedStoryCounts;
+
     public IReadOnlyDictionary<string, StoryTimeKeyState> TimeKeys => _timeKeys;
 
     public string? LastStoryId { get; private set; }
 
     public QuestBook Quests { get; private init; } = new();
+    internal Dictionary<string, ModStateRecord> ModStates { get; } = new(StringComparer.Ordinal);
+    public ModFieldState Fields { get; private init; } = new();
 
     public static StoryState Restore(StoryStateRecord? record)
     {
@@ -26,7 +31,17 @@ public sealed class StoryState
             return new StoryState();
         }
 
-        var state = new StoryState { Quests = QuestBook.Restore(record.Quests) };
+        var state = new StoryState
+        {
+            Quests = QuestBook.Restore(record.Quests),
+            Fields = ModFieldState.Restore(record.Fields)
+        };
+        foreach (var entry in record.ModStates ?? [])
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(entry.Id);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(entry.Version);
+            state.ModStates.Add(entry.Id, entry with { Data = entry.Data.Clone() });
+        }
         foreach (var (name, variable) in record.Variables)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -38,6 +53,18 @@ public sealed class StoryState
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(storyId);
             state._completedStoryIds.Add(storyId);
+            state._completedStoryCounts[storyId] = 1;
+        }
+
+        if (record.CompletedStoryCounts is not null)
+        {
+            foreach (var (storyId, count) in record.CompletedStoryCounts)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(storyId);
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+                state._completedStoryIds.Add(storyId);
+                state._completedStoryCounts[storyId] = count;
+            }
         }
 
         foreach (var timeKeyRecord in record.TimeKeys ?? [])
@@ -120,10 +147,17 @@ public sealed class StoryState
         return _completedStoryIds.Contains(storyId);
     }
 
+    public int GetStoryCompletedCount(string storyId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(storyId);
+        return _completedStoryCounts.GetValueOrDefault(storyId);
+    }
+
     public void MarkCompleted(string storyId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(storyId);
         _completedStoryIds.Add(storyId);
+        _completedStoryCounts[storyId] = checked(_completedStoryCounts.GetValueOrDefault(storyId) + 1);
     }
 
     public void SetLastStory(string? storyId)
@@ -133,8 +167,14 @@ public sealed class StoryState
             : storyId;
     }
 
-    public StoryStateRecord ToRecord() =>
-        new(
+    public StoryStateRecord ToRecord()
+    {
+        var repeatedStoryCounts = _completedStoryCounts
+            .Where(static entry => entry.Value > 1)
+            .OrderBy(static entry => entry.Key, StringComparer.Ordinal)
+            .ToDictionary(static entry => entry.Key, static entry => entry.Value, StringComparer.Ordinal);
+
+        return new(
             _variables
                 .OrderBy(static entry => entry.Key, StringComparer.Ordinal)
                 .ToDictionary(
@@ -147,7 +187,11 @@ public sealed class StoryState
                 .OrderBy(static timeKey => timeKey.Key, StringComparer.Ordinal)
                 .Select(static timeKey => timeKey.ToRecord())
                 .ToArray(),
-            Quests.ToRecord());
+            Quests.ToRecord(),
+            Fields.ToRecord(),
+            ModStates.Count == 0 ? null : ModStates.Values.OrderBy(x => x.Id, StringComparer.Ordinal).ToArray(),
+            repeatedStoryCounts.Count == 0 ? null : repeatedStoryCounts);
+    }
 }
 
 public sealed class StoryTimeKeyState

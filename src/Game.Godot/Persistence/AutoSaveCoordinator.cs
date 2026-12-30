@@ -6,6 +6,7 @@ namespace Game.Godot.Persistence;
 public partial class AutoSaveCoordinator : Node
 {
 	private readonly LocalSaveStore _saveStore = new();
+	private readonly AutoSaveWriter _writer = new();
 	private IDisposable? _autoSaveRequestedSubscription;
 	private GameSession? _session;
 
@@ -19,9 +20,39 @@ public partial class AutoSaveCoordinator : Node
 
 	public void Unbind()
 	{
+		Flush();
 		_autoSaveRequestedSubscription?.Dispose();
 		_autoSaveRequestedSubscription = null;
 		_session = null;
+	}
+
+	public override void _Ready() => ProcessMode = ProcessModeEnum.Always;
+
+	public override void _Process(double delta)
+	{
+		_writer.DispatchEntrance();
+		ReportResults();
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationApplicationPaused || what == NotificationApplicationFocusOut)
+			Flush();
+	}
+
+	public void Flush()
+	{
+		_writer.Flush();
+		ReportResults();
+	}
+
+	private void ReportResults()
+	{
+		while (_writer.TryTakeResult(out var result))
+		{
+			if (result.Error is null) Game.Logger.Info($"Auto save completed: {result.Reason}.");
+			else Game.Logger.Error($"Auto save failed: {result.Reason}.", result.Error);
+		}
 	}
 
 	public override void _ExitTree()
@@ -40,8 +71,8 @@ public partial class AutoSaveCoordinator : Node
 
 		try
 		{
-			_saveStore.SaveAutoSave(request);
-			Game.Logger.Info($"Auto save completed: {request.Reason}.");
+			_writer.Schedule(request.Reason, _saveStore.PrepareAutoSave(request.Save),
+				request.IsEntrance, request.State.Adventure.NoRegret);
 		}
 		catch (Exception exception)
 		{

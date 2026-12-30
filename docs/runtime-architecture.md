@@ -21,10 +21,23 @@
 [GameSession](../src/Game.Application/GameSession.cs) 是普通实例，持有当前状态、档案、配置、设置、仓储、应用服务和事件总线。`Game` 是 Godot 的全局访问入口，不是领域单例。
 
 - `GameState` 保存本轮可存档状态，通过显式 setter 装配；`AdventureState` 承载周目、难度、门派、道德、好感和排名等上下文。
+- `Party` 记录后备角色离队前的身份，`WasMember` 和 `WasFollower` 分别标识正式队员和随队成员。直接创建的后备角色及缺少离队记录的旧存档角色均无已知身份，重新入队后清除离队记录。
 - `GameProfile` 保存跨存档统计、解锁和元宝，独立落盘为 `GameProfileRecord`，不嵌入单个 `SaveGame`。
 - 运行态角色、技能和装备可直接持有已解析 definition；持久化记录只保存稳定 ID 与实例状态。
 - [SaveGameService](../src/Game.Application/SaveGameService.cs) 恢复子状态后调用 `ReplaceState(...)`；档案加载使用 `ReplaceProfile(...)`。服务实例不重建，不长期缓存可被读档替换的状态。
 - 异步操作应保留发起时的状态身份，完成时确认仍属于同一状态；取消宿主等待与拒绝旧结果写入是两个不同职责。
+
+训练与特殊战斗在等待选人、对话及宿主结果后使用 `SessionExecutionService.RequireCurrent` 检查取消标记、发起时状态和终局标记。随机敌人、掉落、训练与特殊战斗奖励使用会话的 `IRandomService`，宿主也将它交给战斗引擎。测试可注入 `DeterministicRandomService`，随机流不随存档恢复。
+
+### 活动与随机敌人配置
+
+主包可在 `game-config.json` 设置下列对象，附加包通过 `gameConfig` 补丁覆盖。省略时使用 [ActivityConfig](../src/Game.Core/Model/ActivityConfig.cs) 的默认值。装配时检查配置结构，具体内容 ID 在玩法使用时解析。
+
+| 字段 | 行为 |
+| --- | --- |
+| `training` | `initialLevelLimit` 为训练升级门槛，按 `stages` 声明顺序取最后一个已完成的 `storyId` 对应的 `levelLimit`。`uniqueRewardIds` 指定轻功和臂力训练共享的限领物品。 |
+| `randomEnemies` | `templateIds` 与 `internalSkillId` 决定随机杂兵模板和基础内功。`femaleOnlyTalentIds` 和 `excludedFemaleTalentIds` 限定随机天赋，两组不得重叠。 |
+| `specialBattles` | 配置试炼、华山、珍珑的战斗或塔 ID、剧情跳转、竞技场前缀和天关保底奖励。`trialWinStoryPrefix` 与选中角色 ID 相连，找不到对应剧情时跳转到 `trialWinFallbackStoryId`。 |
 
 本地路径由 [ModStoragePaths](../src/Game.Application/Mods/ModStoragePaths.cs) 统一生成。无悔规则独立于战斗难度，只允许自动存档，且不受普通自动存档开关限制。
 
@@ -32,7 +45,11 @@
 
 `StoryService.ExecuteAsync` 返回 `StoryOutcome`，事件流以 `StoryEndedEvent` 给出结果。战败、通关与返回主菜单先由应用层设置终止阶段，再调用宿主展示界面；结果终止调用链。正常完成的外层交互提交一次性事件标记、恢复队伍资源，再保存结束检查点。战败或通关保留入口自动档，读档可重新挑战整段流程。剧情内部的段完成标记仍即时参与条件求值。
 
-异常、取消或提前释放外层执行范围时，恢复入口快照，替换状态并取消旧执行，通过 `ExecutionAbortedEvent` 重建宿主展示。用户读档通过 `SaveLoadedEvent` 通知宿主重新检查世界事件，异常回滚后的全局事件等待新的外部请求再重试。读档、重开与下一周目会取消原执行，清除原检查点身份；新状态独立执行开场。自动存档请求携带状态身份与已捕获的 `SaveGame`，宿主仅写入仍有效的检查点。存档先写同目录临时文件、flush 后原子替换，自动档替换时将上一份完整文件保留为 `autosave.json.bak`。
+异常、取消或提前释放外层执行范围时，恢复入口快照，替换状态并取消旧执行，通过 `ExecutionAbortedEvent` 重建宿主展示。用户读档通过 `SaveLoadedEvent` 通知宿主重新检查世界事件，异常回滚后的全局事件等待新的外部请求再重试。读档、重开与下一周目会取消原执行，清除原检查点身份，新状态独立执行开场。
+
+[AutoSaveCoordinator](../src/Game.Godot/Persistence/AutoSaveCoordinator.cs) 在主线程验证状态、检查点身份和保存规则，固定已捕获的 `SaveGame`、MOD 版本、时间与目标路径。[AutoSaveWriter](../src/Game.Application/AutoSaveWriter.cs) 将普通入口暂存到下一次处理回调。如果此前已正常完成并提交结束快照，仅写结束档。跨帧或没有结束快照时保留入口档。无悔模式立即排队，每个检查点都写入。后台任务按顺序序列化、写同目录临时文件、强制刷盘并原子替换，上一份完整文件保留为 `autosave.json.bak`。后台不访问游戏状态和 Godot 节点，主线程报告写入结果。
+
+读取或删除自动档、切换游戏状态或会话、失焦、移动端暂停和退出时等待未完成的写入。强杀或断电只能恢复到最后一次成功落盘的检查点。手动档和快速档仍同步写入。
 
 `profile.json` 与 `settings.json` 在启动时读取，运行中使用内存状态。World 下的 `ProfilePersistenceCoordinator` 每 60 秒真实时间、结束游玩和退出时检查点保存 profile；场景树暂停不停止保存周期，战斗加速不改变周期。失焦或收到移动端 `NotificationApplicationPaused` 时，先暂停并结算游玩计时，再同步 flush profile 和 settings，不等待下一帧。恢复通知与焦点通知独立维护，只有应用未挂起、有焦点且场景树未暂停时才恢复游玩计时。移动端后台进程可能停止执行，不能依赖周期或退出回调，强杀与断电仍只能恢复到最后成功保存的数据。
 
@@ -74,6 +91,8 @@
 
 `StoryPresentationCoordinator` 协调对白、选择、字幕、视频和视觉效果的展示切换与重置，具体面板负责自己的异步等待和清理。对白的延迟隐藏与展示版本校验由 `StoryDialoguePanel` 持有。`SessionPresentationCoordinator` 管理会话事件订阅、提示文案、地图返回时的场景与音乐恢复，以及读档后的表现恢复。
 
+同一执行列表中两句对白相邻时，运行时通过 `DialogueContext.NextPortrait` 提示下一句说话人和表情，应用层按当前会话展开说话人占位符。提示不跨指令、选项或分支。当前句显示后，协调器提前准备下一句立绘或回退头像，外部图片在后台解码和处理透明边缘，再由主线程创建纹理。首次显示或快速推进时等待对应任务，图像准备好后才启动本句语音和打字效果。跳过时不发起预读，重置、取消或替换会话状态后不再使用过期结果。
+
 读档或执行中断后的表现恢复会关闭宿主管理的普通、模态、详情和战斗面板，重置剧情展示及右键手势。读档事件同时收起临时面板、确认框与提示框，待处理确认返回 `false`，提示等待正常完成。确认框与提示框按独立完成源清理展示，旧等待的清理不会收起后续展示。
 
 ## 虚拟化数据网格
@@ -86,7 +105,7 @@
 
 ## MOD 启动与内容装配
 
-Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mod_launcher_panel.tscn`。`res://` 只覆盖宿主目录，类库、测试和 MOD 数据位于其外。项目数据根由 `ProjectDataRootResolver` 统一确定：编辑器为仓库根（宿主目录的 `../..`），PC 导出为可执行文件目录，Android 为 `/storage/emulated/0/JYXR`。
+Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mod_launcher_panel.tscn`。`res://` 只覆盖宿主目录，类库、测试和 MOD 数据位于其外。项目数据根由 `ProjectDataRootResolver` 统一确定：编辑器为仓库根（宿主目录的 `../..`），Windows 导出为可执行文件目录，macOS 为 `.app` 所在目录，Android 为 `/storage/emulated/0/JYXR`。
 
 [AndroidStorageAccess](../src/Game.Godot/Bootstrap/AndroidStorageAccess.cs) 根据系统 API 版本请求并检查共享目录的访问权限。Android 7–10 使用存储读写权限，Android 11 及以上使用“允许管理所有文件”。启动器从授权回调或恢复焦点时重新检查，授权后扫描 MOD 并启用 ZIP 导入。授权未完成时，玩家可以点击“前往授权”重试。
 
@@ -94,13 +113,15 @@ Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mo
 
 [GameRuntimeBootstrap](../src/Game.Godot/Bootstrap/GameRuntimeBootstrap.cs) 接收 ModLoadout：
 
-1. 按有效顺序加载 MOD 声明的 PCK，建立外部静态图片与音频索引并重建媒体资源上下文，在运行时场景实例化之前完成资源准备。
-2. 确保 `World`、`UIRoot`、`AudioManager` 存在于 `/root/__GameRuntime`。
-3. 按主 MOD、依赖 addon、用户排序 addon 的顺序装配 loose data 与 patch。
-4. 读取主 MOD 独立的设置、全局档案，构造 GameSession 并初始化宿主入口。
-5. 绑定 UI、世界事件、限时剧情、自动存档和游玩计时。
+1. 按主 MOD、依赖和用户顺序装配数据及补丁，读取设置和全局档案。
+2. 预检整个组合的声明和入口程序集。在独立注册表内注册服务，使用候选宿主的 `Services` 建立会话并绑定插件订阅。
+3. 挂载 PCK，准备图片及音频索引，再确保 `World`、`UIRoot`、`AudioManager` 存在于 `/root/__GameRuntime`。
+4. 发布会话和加载组合，应用设置，绑定 UI、事件、自动存档和计时。候选插件装配失败时释放候选资源。
+5. 运行时根退出时卸载宿主。窗口关闭和游戏内退出统一经 `RequestQuit` 排队释放根节点，给音频线程留出清理时间。
 
-`autoload` 是场景存放目录，不是 Godot autoload 注册。重复初始化会更换 session 和资源上下文，但不会完整销毁旧地图、面板、音乐与运行时节点；它不等于进程内 MOD 热切换。正式 reset/reload 仍需明确清理流程，并先 flush 宿主待保存档案。
+`autoload` 是场景存放目录，运行时节点由宿主创建。每个进程只允许一套 MOD 组合进入资源挂载阶段。Godot 4.7.2 的 PCK 挂载影响整个进程，切换场景无法恢复已被覆盖的资源。若从第 3 步起启动失败，启动器会提示重启，避免下一次加载沿用残留资源。前两步的数据或插件预检错误仍可在原界面修正后重试。
+
+[主菜单](../src/Game.Godot/UI/MainMenu/MainMenu.cs) 的红色 X 和 Android 系统返回键可返回启动器。菜单可见时系统返回键优先交给顶层面板。返回启动器时，宿主通过 `OS.SetRestartOnExit` 和 `RequestQuit` 正常退出并自动重启，沿用退出时的存档、设置写入和插件释放流程。新进程重新扫描 MOD 并读取上次保存的组合。
 
 [JsonContentLoader](../src/Game.Content/Loading/JsonContentLoader.cs) 负责定义索引、引用解析、affix 解析与仓储校验。正式内容不从 SampleData 读取；故事加载保持同步，避免 Godot 主线程 sync-over-async。当前定义依赖按有向无环图装配；若引入循环引用，需明确设计注册与 resolve 两阶段。
 
@@ -120,7 +141,19 @@ Godot `WeakRef` 按实际来源复用仍由节点或其他资源持有的纹理�
 
 Godot 调试器自定义监控 `assets/texture_cache/*` 提供预算、保留字节数、底图数、来源数、强缓存命中、弱引用复用、来源加载和淘汰次数。来源加载次数统计成功调用加载入口的次数，其中包含 Godot 内部资源缓存命中。媒体解析失败和加载失败按媒体类型隔离，共保留最近 1024 条记录，超出后允许重新尝试。界面关闭、切图和读档继续复用当前资源上下文，重建时清空索引和图片缓存并重新扫描外部文件。外部图片解码后修复透明边缘，再创建纹理。运行中编辑文件后需要重新启动游戏才能稳定使用新资源。完整的进程内 MOD 热切换仍受上面的运行时清理边界约束。
 
+## MOD 扩展状态
+
+[玩法扩展](mod-extensions.md)的定义在内容装配时校验。字段覆盖记录归属 `GameState.Story.Fields`，只保存稳定 ID、目标、类型、版本和值。禁用包的字段记录继续随本轮存档往返。`GameSession.Extensions` 通过当前状态取值，动作与同步订阅共享待写入的字段。动作成功后剧情立即可见，外层执行提交时合并同一目标的变化并发布 `ModFieldsChangedEvent`。恢复检查点或读档会清空临时变化与调试历史。
+
+代码包还可以声明 `ModStateSchema`。状态以 ID、正整数版本和 JSON 文档随 `StoryStateRecord.ModStates` 保存。加载候选状态时先校验字段目标并执行迁移，全部通过后再替换当前状态。停用包的数据继续保留。旧档缺少该字段时按空集合处理。
+
+视图使用只读表达式投影。按钮只发起已注册动作，点击时重查可见性与启用条件。地图按需重新选择依赖扩展字段、规则或任务的确定性地点，含随机抽取的地点沿用原结果。
+
 ## 地图与全局事件
+
+地图命令等待 `World.EnterMapAsync` 完成。进入地图时只执行一次领域切图，宿主并行准备背景、地点图标和头像。旧地图停止接收输入，旧背景保留到新图准备好。大地图首次创建地点标记时分帧执行，全部就绪后才公开新场景。读档、取消或后续切图会阻止过期结果覆盖当前画面。
+
+剧情对话可预取紧邻的、目标为字面量的地图、战斗或背景。预取不执行命令、不求值动态参数。相同来源的背景共用加载任务，外部图片按原始尺寸解码，导入资源走 Godot 线程加载。取消显示只结束该调用的等待。
 
 [MapService](../src/Game.Application/MapService.cs) 区分以下操作：
 
@@ -170,4 +203,4 @@ Godot 调试器自定义监控 `assets/texture_cache/*` 提供预算、保留字
 
 普通 .NET 测试覆盖规则、内容装配、状态替换、失败重试和完成记录。Godot 实测覆盖赶路动画后的事件派发、地图节点生命周期、对白期间读档取消，以及刷新时的 BGM 行为；临时诊断使用独立数据目录。
 
-局部取消和状态校验不代表所有宿主 UI 都已具备统一读档中断机制。未解决的确认框、选择面板等异步流程问题，以及其他后续设计集中在 [TODO](../TODO.md)。设计草案与现行实现分开阅读。
+局部取消和状态校验不代表所有宿主 UI 都已具备统一读档中断机制。未解决的确认框、选择面板等异步流程问题，以及其他后续设计集中在 [TODO](../TODO.md)。设计草案与现行实现分开阅读。代码扩展模块接口（战斗 AI、语音、演出规划与 Godot 特效插槽）见[MOD 运行时代码插件接口](mod-runtime-plugins.md)。

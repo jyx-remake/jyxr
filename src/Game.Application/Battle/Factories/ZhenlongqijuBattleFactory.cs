@@ -17,17 +17,17 @@ internal sealed class ZhenlongqijuBattleFactory(GameSession session)
     {
         var drops = new List<RewardGrant>();
         AddRandomExternalSkillFragment(drops, skill => skill.Hard < 8d);
-        if (Random.Shared.NextDouble() < 0.5d)
+        if (session.RandomService.NextDouble() < 0.5d)
         {
             AddRandomExternalSkillFragment(drops, skill => skill.Hard < 8d);
         }
 
-        if (Enumerable.Range(0, level).Any(_ => Random.Shared.NextDouble() < 0.3d))
+        if (Enumerable.Range(0, level).Any(_ => session.RandomService.NextDouble() < 0.3d))
         {
             AddRandomExternalSkillFragment(drops, skill => skill.Hard >= 8d);
         }
 
-        if (Enumerable.Range(0, level).Any(_ => Random.Shared.NextDouble() < 0.3d))
+        if (Enumerable.Range(0, level).Any(_ => session.RandomService.NextDouble() < 0.3d))
         {
             var equipment = PickConfiguredEquipment();
             drops.Add(new EquipmentRewardGrant(
@@ -56,13 +56,13 @@ internal sealed class ZhenlongqijuBattleFactory(GameSession session)
 
         foreach (var stat in CoreStats)
         {
-            character.AddBaseStat(stat, Random.Shared.Next(level * 2, level * 4 + 1));
+            character.AddBaseStat(stat, session.RandomService.Next(level * 2, level * 4 + 1));
         }
 
         foreach (var skill in character.ExternalSkills)
-            skill.Level += Random.Shared.Next(level / 5, level / 3 + 1);
+            skill.Level += session.RandomService.Next(level / 5, level / 3 + 1);
         foreach (var skill in character.InternalSkills)
-            skill.Level += Random.Shared.Next(level / 5, level / 3 + 1);
+            skill.Level += session.RandomService.Next(level / 5, level / 3 + 1);
 
         EquipEnemy(character, equipmentFactory);
         character.RebuildSnapshot();
@@ -131,11 +131,11 @@ internal sealed class ZhenlongqijuBattleFactory(GameSession session)
 
     private EquipmentDefinition PickConfiguredEquipment(EquipmentSlotType slot)
     {
-        var ids = slot switch
+        var ids = slot.Id switch
         {
-            EquipmentSlotType.Weapon => Config.ZhenlongWeaponRewardIds,
-            EquipmentSlotType.Armor => Config.ZhenlongArmorRewardIds,
-            EquipmentSlotType.Accessory => Config.ZhenlongAccessoryRewardIds,
+            "weapon" => Config.ZhenlongWeaponRewardIds,
+            "armor" => Config.ZhenlongArmorRewardIds,
+            "accessory" => Config.ZhenlongAccessoryRewardIds,
             _ => throw new InvalidOperationException($"Unsupported zhenlongqiju equipment slot '{slot}'."),
         };
         var candidates = ids.Distinct(StringComparer.Ordinal).Select(id => ResolveEquipment(id, slot)).ToArray();
@@ -163,8 +163,8 @@ internal sealed class ZhenlongqijuBattleFactory(GameSession session)
             ? id.Trim()
             : throw new InvalidOperationException("Zhenlongqiju equipment id cannot be empty.");
 
-    private static T PickRandom<T>(IReadOnlyList<T> items) =>
+    private T PickRandom<T>(IReadOnlyList<T> items) =>
         items.Count > 0
-            ? items[Random.Shared.Next(items.Count)]
+            ? items[session.RandomService.Next(0, items.Count)]
             : throw new InvalidOperationException("Cannot pick a random item from an empty list.");
 }

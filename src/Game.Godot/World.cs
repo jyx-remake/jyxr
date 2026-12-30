@@ -15,6 +15,8 @@ public partial class World : Control
 	public PackedScene MapScreenScene { get; set; } = null!;
 
 	private TextureRect _background = null!;
+	private int _backgroundVersion;
+	private int _mapVersion;
 
 	public Control? CurrentScene { get; private set; }
 
@@ -32,11 +34,12 @@ public partial class World : Control
 		AddChild(Persistence);
 	}
 
-	public MapScreen EnterMap(string mapId) =>
-		ShowMap(Game.MapService.EnterMap(mapId));
-
-	public MapScreen EnterMap(string mapId, string locationId) =>
-		ShowMap(Game.MapService.EnterMap(mapId, locationId));
+	public Task EnterMapAsync(string mapId, string? locationId = null, CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		var result = locationId is null ? Game.MapService.EnterMap(mapId) : Game.MapService.EnterMap(mapId, locationId);
+		return ShowMapAsync(result, cancellationToken);
+	}
 
 	public void ShowStoryAnimation(string animationId)
 	{
@@ -48,14 +51,41 @@ public partial class World : Control
 		Game.Logger.Info($"Story animation requested: {animationId}");
 	}
 
-	public void SetBackground(string? resourceId)
+	public async Task SetBackgroundAsync(string? resourceId, CancellationToken cancellationToken = default)
 	{
-		_background.Texture = AssetResolver.LoadTexture(resourceId);
-		_background.Visible = _background.Texture is not null;
+		cancellationToken.ThrowIfCancellationRequested();
+		var version = ++_backgroundVersion;
+		var state = Game.State;
+		var texture = await AssetResolver.PrepareBackgroundAsync(resourceId).WaitAsync(cancellationToken);
+		if (version != _backgroundVersion || !IsCurrent(state)) throw new OperationCanceledException();
+		ApplyBackground(texture);
 	}
 
-	private MapScreen ShowMap(MapEnterResult result)
+	private bool IsCurrent(global::Game.Core.Model.GameState state) =>
+		IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion() && ReferenceEquals(this, Instance) &&
+		Game.IsInitialized && ReferenceEquals(state, Game.State) && !Game.Session.Execution.IsTerminal;
+
+	private void ApplyBackground(Texture2D? background)
 	{
+		_background.Texture = background;
+		_background.Visible = background is not null;
+	}
+
+	private async Task ShowMapAsync(MapEnterResult result, CancellationToken cancellationToken)
+	{
+		var version = ++_mapVersion;
+		var backgroundVersion = ++_backgroundVersion;
+		var state = Game.State;
+		bool Current() => version == _mapVersion && !cancellationToken.IsCancellationRequested && IsCurrent(state);
+
+		// Keep the previous backdrop, but never accept input on the old map.
+		CurrentScene?.QueueFree();
+		CurrentScene = null;
+		var background = AssetResolver.PrepareBackgroundAsync(result.Map.Picture);
+		await Task.WhenAll(background, MapEntityPresentation.PrepareAsync(result, Current)).WaitAsync(cancellationToken);
+		if (!Current()) throw new OperationCanceledException(cancellationToken);
+		var texture = await background;
+		if (backgroundVersion == _backgroundVersion) ApplyBackground(texture);
 		var instance = MapScreenScene.Instantiate();
 		if (instance is not MapScreen mapScreen)
 		{
@@ -63,34 +93,42 @@ public partial class World : Control
 			throw new InvalidOperationException("Map screen scene root must be MapScreen.");
 		}
 
-		mapScreen.Initialize(result);
-		ReplaceCurrentScene(mapScreen);
-		return mapScreen;
+		try
+		{
+			mapScreen.Hide();
+			AddChild(mapScreen);
+			await mapScreen.InitializeAsync(result, texture, Current);
+			if (!Current()) throw new OperationCanceledException(cancellationToken);
+			mapScreen.SetStoryPresentationActive(UIRoot.Instance.IsStoryPresentationActive);
+			CurrentScene = mapScreen;
+			mapScreen.Show();
+		}
+		finally
+		{
+			if (CurrentScene != mapScreen && IsInstanceValid(mapScreen)) mapScreen.QueueFree();
+		}
 	}
 
-	public MapScreen RefreshCurrentMap()
+	public void RefreshCurrentMap()
 	{
 		var result = Game.MapService.GetCurrentMap();
-		if (CurrentScene is MapScreen mapScreen)
+		if (CurrentScene is MapScreen mapScreen && mapScreen.MapId == result.Map.Id)
 		{
+			_backgroundVersion++;
+			ApplyBackground(mapScreen.Background);
 			mapScreen.Refresh(result);
-			return mapScreen;
+			return;
 		}
 
-		return ShowMap(result);
+		_ = RestoreMapAsync(result);
 	}
 
-	public MapScreen RestoreCurrentMap() => ShowMap(Game.MapService.GetCurrentMap());
+	public void RestoreCurrentMap() => _ = RestoreMapAsync(Game.MapService.GetCurrentMap());
 
-	private void ReplaceCurrentScene(Control scene)
+	private async Task RestoreMapAsync(MapEnterResult result)
 	{
-		CurrentScene?.QueueFree();
-		CurrentScene = scene;
-		AddChild(scene);
-
-		if (scene is MapScreen mapScreen && UIRoot.Instance is not null)
-		{
-			mapScreen.SetStoryPresentationActive(UIRoot.Instance.IsStoryPresentationActive);
-		}
+		try { await ShowMapAsync(result, CancellationToken.None); }
+		catch (OperationCanceledException) { }
+		catch (Exception error) { Game.Logger.Error($"Cannot restore map '{result.Map.Id}'.", error); }
 	}
 }

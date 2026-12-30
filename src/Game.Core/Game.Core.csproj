@@ -1,6 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Game.Application" />
+    <InternalsVisibleTo Include="Game.Tests" />
     <ProjectReference Include="..\Game.Expressions\Game.Expressions.csproj" />
   </ItemGroup>
 

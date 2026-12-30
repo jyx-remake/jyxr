@@ -24,7 +24,10 @@ public sealed record SpecialSkillRecord(
 public sealed record EquipmentRecord(
     string Id,
     string EquipmentDefinitionId,
-    IReadOnlyList<AffixDefinition> ExtraAffixes);
+    IReadOnlyList<AffixDefinition> ExtraAffixes)
+{
+    public string? InstanceData { get; init; }
+}
 
 public sealed record CharacterRecord(
     string Id,

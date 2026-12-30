@@ -10,6 +10,7 @@ public partial class LargeMapMarker : Control
 	public Texture2D? DefaultTexture { get; set; }
 
 	private TextureRect _avatar = null!;
+	private TextureRect _notice = null!;
 	private Control _visual = null!;
 	private OverflowTextureRect _overflowAvatar = null!;
 	private Label _nameLabel = null!;
@@ -22,6 +23,7 @@ public partial class LargeMapMarker : Control
 	{
 		_visual = GetNode<Control>("%Visual");
 		_avatar = GetNode<TextureRect>("%Avatar");
+		_notice = MapEntityPresentation.BindNotice(this);
 		_overflowAvatar = GetNode<OverflowTextureRect>("%OverflowAvatar");
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_nameLabel.LabelSettings = (LabelSettings)_nameLabel.LabelSettings.Duplicate();
@@ -63,6 +65,7 @@ public partial class LargeMapMarker : Control
 	{
 		if (Location is not { } location || !IsInsideTree()) return;
 		var marker = MapEntityPresentation.Marker(location);
+		_notice.Visible = marker.ShowNotice;
 		_nameLabel.Text = marker.Prefix + MapEntityPresentation.ResolveLocationName(location.Location);
 		_nameLabel.LabelSettings.FontColor = new Color(marker.Color);
 	}

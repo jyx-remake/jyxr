@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 using Godot;
@@ -10,28 +11,46 @@ public partial class CharacterEquipmentTab : Control
 	[Export]
 	public PackedScene EquipmentSelectionPanelScene { get; set; } = null!;
 
-	private JyButton _weaponSlot = null!;
-	private JyButton _armorSlot = null!;
-	private JyButton _accessorySlot = null!;
-	private CharacterEquipmentBox _weaponBox = null!;
-	private CharacterEquipmentBox _armorBox = null!;
-	private CharacterEquipmentBox _accessoryBox = null!;
-
+	[Export] public PackedScene ButtonScene { get; set; } = null!;
+	[Export] public PackedScene BoxScene { get; set; } = null!;
+	[Export] public Texture2D EmptyTexture { get; set; } = null!;
+	[Export] public global::Godot.Collections.Dictionary<string, Texture2D> Textures { get; set; } = new();
+	private readonly List<(EquipmentSlotDefinition Slot, JyButton Button, CharacterEquipmentBox Box, Label? Label)> _slots = [];
+	private HBoxContainer _slotContainer = null!;
 	private CharacterInstance? _character;
 	public bool IsReadOnly { get; set; }
 
 	public override void _Ready()
 	{
-		_weaponSlot = GetNode<JyButton>("%WeaponSlot");
-		_armorSlot = GetNode<JyButton>("%ArmorSlot");
-		_accessorySlot = GetNode<JyButton>("%AccessorySlot");
-		_weaponBox = GetNode<CharacterEquipmentBox>("%WeaponBox");
-		_armorBox = GetNode<CharacterEquipmentBox>("%ArmorBox");
-		_accessoryBox = GetNode<CharacterEquipmentBox>("%AccessoryBox");
-
-		ConnectSlot(_weaponSlot, _weaponBox, EquipmentSlotType.Weapon);
-		ConnectSlot(_armorSlot, _armorBox, EquipmentSlotType.Armor);
-		ConnectSlot(_accessorySlot, _accessoryBox, EquipmentSlotType.Accessory);
+		_slotContainer = GetNode<HBoxContainer>("%SlotContainer");
+		foreach (var slot in Game.Session.Config.EquipmentSlots)
+		{
+			var button = ButtonScene.Instantiate<JyButton>();
+			button.CustomMinimumSize = new Vector2(200, 200);
+			button.TooltipText = slot.Name;
+			_slotContainer.AddChild(button);
+			Label? label = null;
+			if (Textures.TryGetValue(slot.Id.Id, out var texture)) button.TextureNormal = texture;
+			else
+			{
+				button.TextureNormal = EmptyTexture;
+				label = new Label { Text = slot.Name, MouseFilter = MouseFilterEnum.Ignore,
+					HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+				label.AddThemeFontSizeOverride("font_size", Math.Clamp(132 / slot.Name.Length, 18, 56));
+				label.AddThemeConstantOverride("outline_size", 8);
+				button.AddChild(label);
+				label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+			}
+			var box = BoxScene.Instantiate<CharacterEquipmentBox>();
+			box.Visible = false;
+			button.AddChild(box);
+			box.Position = new Vector2(9, 6);
+			box.Size = new Vector2(180, 180);
+			box.PivotOffset = new Vector2(90, 90);
+			box.Scale = Vector2.One * 1.4048016f;
+			ConnectSlot(button, box, slot.Id);
+			_slots.Add((slot, button, box, label));
+		}
 		Refresh();
 	}
 
@@ -49,9 +68,28 @@ public partial class CharacterEquipmentTab : Control
 			return;
 		}
 
-		SyncSlot(EquipmentSlotType.Weapon, _weaponBox);
-		SyncSlot(EquipmentSlotType.Armor, _armorBox);
-		SyncSlot(EquipmentSlotType.Accessory, _accessoryBox);
+		int count = 0;
+		foreach (var (slot, button, box, label) in _slots)
+		{
+			SyncSlot(slot.Id, box);
+			if (label != null) label.Visible = !box.Visible;
+			button.Visible = !slot.Optional || box.Visible || HasEquipmentInContentOrInventory(slot.Id);
+			if (button.Visible) count++;
+		}
+		_slotContainer.AddThemeConstantOverride("separation", count switch { <= 3 => 50, 4 => 40, _ => 25 });
+	}
+
+	private static bool HasEquipmentInContentOrInventory(EquipmentSlotType slotType)
+	{
+		if (Game.State.Inventory.Entries.Any(entry =>
+			entry.Definition is EquipmentDefinition equipment && equipment.SlotType == slotType))
+		{
+			return true;
+		}
+
+		return Game.Session.ContentRepository.GetItems()
+			.OfType<EquipmentDefinition>()
+			.Any(equipment => equipment.SlotType == slotType);
 	}
 
 	private void SyncSlot(

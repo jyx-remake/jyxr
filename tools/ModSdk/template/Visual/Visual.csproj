@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Reference Include="Game.Application" HintPath="../lib/Game.Application.dll" Private="false" />
+    <Reference Include="Game.Core" HintPath="../lib/Game.Core.dll" Private="false" />
+    <Reference Include="Game.Expressions" HintPath="../lib/Game.Expressions.dll" Private="false" />
+    <Reference Include="Game.Presentation" HintPath="../lib/Game.Presentation.dll" Private="false" />
+    <Reference Include="engine-free-rpg" HintPath="../lib/engine-free-rpg.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="../lib/GodotSharp.dll" Private="false" />
+  </ItemGroup>
+</Project>

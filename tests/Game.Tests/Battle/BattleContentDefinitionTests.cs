@@ -1,12 +1,39 @@
 using System.Text.Json;
 using Game.Core.Affix;
 using Game.Core.Definitions;
+using Game.Core.Model;
 using Game.Core.Serialization;
 
 namespace Game.Tests;
 
 public sealed class BattleContentDefinitionTests
 {
+    [Fact]
+    public void BattleGridDimensions_DeserializeOnConfigAndBattleWithDefaultFallback()
+    {
+        var defaultConfig = JsonSerializer.Deserialize<GameConfig>("{}", GameJson.Default);
+        Assert.NotNull(defaultConfig);
+        Assert.Equal(BattleGridDimensions.Default, defaultConfig.BattleGrid);
+
+        var customConfig = JsonSerializer.Deserialize<GameConfig>(
+            """{"battleGrid":{"width":15,"height":6}}""",
+            GameJson.Default);
+        Assert.NotNull(customConfig);
+        Assert.Equal(new BattleGridDimensions(15, 6), customConfig.BattleGrid);
+
+        var defaultBattle = JsonSerializer.Deserialize<BattleDefinition>(
+            """{"id":"b1","name":"B1","background":"bg"}""",
+            GameJson.Default);
+        Assert.NotNull(defaultBattle);
+        Assert.Null(defaultBattle.Grid);
+
+        var customBattle = JsonSerializer.Deserialize<BattleDefinition>(
+            """{"id":"b2","name":"B2","background":"bg","grid":{"width":15,"height":6}}""",
+            GameJson.Default);
+        Assert.NotNull(customBattle);
+        Assert.Equal(new BattleGridDimensions(15, 6), customBattle.Grid);
+    }
+
     [Fact]
     public void AttackStrengthening_DefinesLegacyCompleteAttackMultiplier()
     {

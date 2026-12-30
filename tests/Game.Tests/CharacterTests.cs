@@ -650,4 +650,46 @@ public sealed class CharacterTests
 
         Assert.Contains("Weapon", exception.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void OptionalBookAndTitleSlots_CoexistWithCoreSlots_ApplyAffixes_AndRoundTripPersistence()
+    {
+        var accessory = TestContentFactory.CreateEquipment("jade_ring", EquipmentSlotType.Accessory);
+        var book = TestContentFactory.CreateEquipment("five_element_pearl", EquipmentSlotType.Book) with
+        {
+            Affixes = [new StatModifierAffix(StatType.Attack, ModifierValue.Add(18))],
+        };
+        var title = TestContentFactory.CreateEquipment("sword_immortal_title", EquipmentSlotType.Title) with
+        {
+            Affixes = [new StatModifierAffix(StatType.Jianfa, ModifierValue.Add(12))],
+        };
+
+        var json = Game.Core.Serialization.GameJson.Default;
+        var parsedBookSlot = System.Text.Json.JsonSerializer.Deserialize<EquipmentSlotType>("\"book\"", json);
+        var parsedTitleSlot = System.Text.Json.JsonSerializer.Deserialize<EquipmentSlotType>("\"title\"", json);
+        Assert.Equal(EquipmentSlotType.Book, parsedBookSlot);
+        Assert.Equal(EquipmentSlotType.Title, parsedTitleSlot);
+
+        var heroDef = TestContentFactory.CreateCharacterDefinition(
+            "hero_scholar",
+            stats: new Dictionary<StatType, int> { [StatType.Attack] = 20, [StatType.Jianfa] = 10 },
+            equipment: [accessory, book, title]);
+        var repository = TestContentFactory.CreateRepository(
+            characters: [heroDef],
+            equipment: [accessory, book, title]);
+        var character = TestContentFactory.CreateCharacterInstance("hero_001", heroDef);
+
+        Assert.Equal("jade_ring", character.GetEquipment(EquipmentSlotType.Accessory)?.Definition.Id);
+        Assert.Equal("five_element_pearl", character.GetEquipment(EquipmentSlotType.Book)?.Definition.Id);
+        Assert.Equal("sword_immortal_title", character.GetEquipment(EquipmentSlotType.Title)?.Definition.Id);
+        Assert.Equal(38, character.GetStat(StatType.Attack));
+        Assert.Equal(22, character.GetStat(StatType.Jianfa));
+
+        var record = CharacterMapper.ToRecord(character);
+        var restored = CharacterMapper.FromRecord(record, repository);
+        Assert.Equal("five_element_pearl", restored.GetEquipment(EquipmentSlotType.Book)?.Definition.Id);
+        Assert.Equal("sword_immortal_title", restored.GetEquipment(EquipmentSlotType.Title)?.Definition.Id);
+        Assert.Equal(38, restored.GetStat(StatType.Attack));
+        Assert.Equal(22, restored.GetStat(StatType.Jianfa));
+    }
 }

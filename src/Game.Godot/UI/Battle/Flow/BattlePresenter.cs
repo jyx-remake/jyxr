@@ -46,27 +46,31 @@ public sealed class BattlePresenter
 		ArgumentNullException.ThrowIfNull(state);
 
 		var actingUnitId = state.CurrentAction?.ActingUnitId;
-		var unitsByPosition = state.Units
-			.Where(static unit => unit.IsAlive)
-			.ToDictionary(
-				unit => presentedUnitPositions is not null &&
-					presentedUnitPositions.TryGetValue(unit.Id, out var presentedPosition)
-						? presentedPosition
-						: unit.Position,
-				static unit => unit);
+		// Parallel moves can share a displayed cell between commits. The tile shows
+		// the actor first, then the settled occupant. Unit sprites remain independent.
+		var unitsByPosition = new Dictionary<GridPosition, BattleUnit>(state.Units.Count);
+		foreach (var candidate in state.Units)
+		{
+			if (!candidate.IsAlive) continue;
+			var cell = presentedUnitPositions?.GetValueOrDefault(candidate.Id, candidate.Position) ?? candidate.Position;
+			if (!unitsByPosition.TryGetValue(cell, out var current) || candidate.Id == actingUnitId ||
+				(current.Id != actingUnitId && candidate.Position == cell))
+				unitsByPosition[cell] = candidate;
+		}
 		var cells = new List<BattleCellView>(state.Grid.Width * state.Grid.Height);
 		for (var y = 0; y < state.Grid.Height; y++)
 		{
 			for (var x = 0; x < state.Grid.Width; x++)
 			{
 				var position = new GridPosition(x, y);
+				if (state.Grid.IsBlocked(position)) continue;
 				unitsByPosition.TryGetValue(position, out var unit);
 				cells.Add(new BattleCellView(
 					position,
 					string.Empty,
 					unit is not null,
 					unit?.Team == _playerTeam,
-					unit is not null && !unit.IsAlive,
+					IsDead: false,
 					unit is not null && string.Equals(unit.Id, actingUnitId, StringComparison.Ordinal)));
 			}
 		}

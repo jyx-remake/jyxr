@@ -47,18 +47,15 @@ public sealed class BattleTurnCandidateGenerator
                 foreach (var preparedSkill in preparedSkills)
                 {
                     var skill = preparedSkill.Skill;
-                    foreach (var target in BattleSkillTargeting.EnumerateCastTargets(
-                                 destination,
-                                 preparedSkill.CastSize,
-                                 skill.CanCastAtSelf,
-                                 state.Grid))
+                    foreach (var target in BattleSkillTargeting.LegalTargets(state, unit, skill,
+                                 destination, preparedSkill.CastSize, preparedSkill.ImpactSize, out _))
                     {
                         var impactedPositions = BattleEngine.GetImpactPositions(
                                 destination,
                                 target,
                                 skill.ImpactType,
                                 preparedSkill.ImpactSize)
-                            .Where(state.Grid.Contains)
+                            .Where(state.Grid.IsWalkable)
                             .ToHashSet();
 						var targets = BattleSkillTargeting.ResolveEffectiveTargets(
 							state,
@@ -83,7 +80,8 @@ public sealed class BattleTurnCandidateGenerator
                         }
                         candidates.Add(new BattleTurnCandidate(
                             new BattleTurnPlan(unit.Id, destination, BattleMainActionPlan.CastSkill(skill.Id, target)),
-                            Score: 0d,
+                            Score: state.TargetPolicy is { } policy
+                                ? targets.Max(t => policy.Preference(state, unit, destination, t)) : 0d,
                             evaluation.EnemyDamage,
                             evaluation.AllyDamage,
                             evaluation.EnemyKills,

@@ -1,5 +1,5 @@
 using Game.Core.Battle;
-using Game.Core.Definitions;
+using Game.Application;
 using Game.Core.Model;
 using Game.Presentation.Battle;
 using Game.Core.Model.Skills;
@@ -12,18 +12,110 @@ namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleSkillPresentationController(
     BattleScreen owner,
+    BattleRuntimeScope lifetime,
     IBattleVoiceDirector voices,
     BattleBoardView board,
-    Control overlayRoot,
-    PackedScene legendOverlayScene,
-    Func<BattleEventPresenter> eventPresenter)
+    IBattlePresentationDirector director,
+    Func<IBattleVisualPresenter> visualPresenterProvider,
+    Func<BattleEventPresenter> eventPresenter,
+    Func<bool>? isContinuous = null)
 {
-    private const double SkillNameDelay = 0.1d;
-    private const double SkillImpactDelay = 0.8d;
-    private const double ImpactFloatDelay = 0.1d;
-    private const BattleMovementPresentationMode MovementMode = BattleMovementPresentationMode.Step;
     private readonly BattleBoardView _board = board;
+    private readonly IBattlePlaybackQueue? _queue = director.CreatePlaybackQueue() is { } playback
+        ? lifetime.Own(playback) : null;
+    private IBattlePlaybackQueue? ActiveQueue => IsContinuous ? _queue : null;
+    public bool IsReserved(string id) => _queue?.IsBusy(id) == true;
+
+    public async Task PaceTurnAsync(string actor, long ticks)
+    {
+        lifetime.Check();
+        if (ActiveQueue is { } queue)
+        {
+            var delay = queue.TurnDelaySeconds(ticks);
+            if (!BattleTiming.Valid(delay))
+            {
+                InvalidPlan("turn delay", queue);
+                delay = BattlePlaybackQueue.Spacing(ticks);
+            }
+            await WaitAsync(delay);
+            await lifetime.AwaitAsync(queue.WaitForTurnAsync(actor));
+        }
+        if (!IsContinuous) await FinishImpactsAsync();
+    }
+
+    private void ScheduleAction(IBattlePlaybackQueue queue, BattleUnit actor, IEnumerable<string> targets, IEnumerable<GridPosition> cells,
+        Func<Task, Task> play)
+    {
+        var units = targets.Append(actor.Id).ToHashSet(StringComparer.Ordinal);
+        var snapshot = owner.CaptureUnits(units);
+        queue.Schedule(actor.Id, units, cells, async contact =>
+        {
+            lifetime.Check();
+            await lifetime.AwaitAsync(play(contact));
+            foreach (var visual in snapshot)
+                _board.TryGetUnitView(visual.UnitId)?.Configure(visual);
+        }, lifetime.Token);
+    }
+
+    private readonly List<Task> _overlappingImpacts = [];
     private Presentation? _active;
+    private int _instantCount;
+    private BattleRuntimeScope Lifetime => lifetime;
+    private BattleLayerGroup? Layers => owner.Layers;
+    private bool IsContinuous => isContinuous?.Invoke() == true;
+
+    public async Task FinishImpactsAsync()
+    {
+        lifetime.Check();
+        if (_queue is not null) await lifetime.AwaitAsync(_queue.DrainAsync());
+        if (_overlappingImpacts.Count == 0) return;
+        var pending = _overlappingImpacts.ToArray();
+        _overlappingImpacts.Clear();
+        await lifetime.AwaitAsync(Task.WhenAll(pending));
+    }
+
+    private void TrackImpact(Task impact)
+    {
+        _overlappingImpacts.RemoveAll(static task => task.IsCompleted);
+        async Task ObserveAsync()
+        {
+            try
+            {
+                await lifetime.AwaitAsync(impact);
+            }
+            catch (OperationCanceledException) when (!lifetime.IsCurrent())
+            {
+            }
+            catch (Exception error)
+            {
+                GameRoot.Logger.Error("Battle impact animation failed.", error);
+            }
+        }
+        _overlappingImpacts.Add(ObserveAsync());
+    }
+
+    private static void InvalidPlan(string operation, object director) =>
+        GameRoot.Logger.Warning($"Invalid {operation} from {director.GetType().FullName}. Using default timings.");
+
+    private async Task PlayAnimationAsync(Task animation)
+    {
+        if (animation.IsCompleted && ++_instantCount >= 16)
+        {
+            _instantCount = 0;
+            await owner.ToSignal(owner.GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        await lifetime.AwaitAsync(animation);
+    }
+
+    private BattleMovePresentationPlan PlanMove(BattleUnit unit, IReadOnlyList<GridPosition> path, bool rollback)
+    {
+        lifetime.Check();
+        var plan = director.PlanMove(unit, path, rollback);
+        lifetime.Check();
+        if (BattleTiming.Valid(plan)) return plan;
+        InvalidPlan("movement", director);
+        return BattleMovePresentationPlan.Default;
+    }
 
     public bool IsResolving => _active is not null;
 
@@ -38,10 +130,11 @@ internal sealed class BattleSkillPresentationController(
                     presentation.SkillCast.ResolvedSkillId, StringComparison.Ordinal):
                 presentation.EnqueueSkillName(() => eventPresenter().PresentImmediate(fact));
                 return true;
-            case BattleCue { Kind: BattleCueKind.SpeechRequested } cue:
+            case BattleCue { Kind: BattleCueKind.SpeechRequested or BattleCueKind.HookActivated } cue:
                 presentation.EnqueueImpact(() => eventPresenter().PresentImmediate(cue));
                 return true;
-            case BattleFact { Kind: BattleFactKind.Damaged or BattleFactKind.UnitDefeated or BattleFactKind.BuffApplied or
+            case BattleFact { Kind: BattleFactKind.RageChanged or BattleFactKind.DefeatPrevented or
+                BattleFactKind.Damaged or BattleFactKind.UnitDefeated or BattleFactKind.BuffApplied or
                 BattleFactKind.BuffResisted or BattleFactKind.BuffRemoved or BattleFactKind.BuffReduced or BattleFactKind.Healed or
                 BattleFactKind.Lifesteal or BattleFactKind.MpDamaged or BattleFactKind.MpRecovered or BattleFactKind.ActionGaugeChanged or
                 BattleFactKind.SkillCooldownsReset or
@@ -57,16 +150,51 @@ internal sealed class BattleSkillPresentationController(
         }
     }
 
-    public async Task PlayMoveAsync(BattleUnit unit, IReadOnlyList<GridPosition> path)
+    public async Task PlayMoveAsync(BattleUnit unit, GridPosition origin, IReadOnlyList<GridPosition> path)
     {
-        await _board.PlayUnitMoveAsync(unit.Id, path, MovementMode);
+        var plan = PlanMove(unit, path, rollback: false);
+        var presenter = visualPresenterProvider();
+        if (ActiveQueue is { } queue)
+        {
+            queue.Schedule(unit.Id, [], path.Prepend(origin), async contact =>
+            {
+                await lifetime.AwaitAsync(contact);
+                await lifetime.AwaitAsync(presenter.PlayMoveAsync(unit, path, plan));
+            }, lifetime.Token);
+            return;
+        }
+        await PlayAnimationAsync(presenter.PlayMoveAsync(unit, path, plan));
     }
 
-	public async Task PlayMoveRollbackAsync(BattleUnit unit)
-	{
-		await _board.PlayUnitMoveAsync(unit.Id, [unit.Position], MovementMode);
-		_board.ApplyUnitFacing(unit.Id, unit.Facing);
-	}
+    public async Task PlayMoveRollbackAsync(BattleUnit unit)
+    {
+        var plan = PlanMove(unit, [unit.Position], rollback: true);
+        await PlayAnimationAsync(visualPresenterProvider().PlayMoveRollbackAsync(unit, plan));
+    }
+
+    public Task PlayRestAsync(BattleUnit unit, IReadOnlyList<BattleMessage> messages)
+    {
+        lifetime.Check();
+        var delay = director.ResolveRestDelaySeconds(unit, messages);
+        if (!BattleTiming.Valid(delay))
+        {
+            InvalidPlan("rest", director);
+            delay = DefaultBattlePresentationDirector.DefaultRestDelaySeconds;
+        }
+        if (ActiveQueue is { } queue)
+        {
+            ScheduleAction(queue, unit, messages.Select(m => m.UnitId), [unit.Position], async contact =>
+            {
+                await lifetime.AwaitAsync(contact);
+                eventPresenter().AppendMessages(messages);
+                await WaitAsync(delay);
+            });
+            return Task.CompletedTask;
+        }
+        eventPresenter().AppendMessages(messages);
+        if (delay == 0) return PlayAnimationAsync(Task.CompletedTask);
+        return WaitAsync(delay);
+    }
 
     public async Task PlaySkillAsync(
         BattleUnit unit,
@@ -74,46 +202,84 @@ internal sealed class BattleSkillPresentationController(
         BattleCommandResult<BattleActionResult> result)
     {
         var action = result.Value ?? throw new InvalidOperationException("Successful skill command has no action result.");
-        _board.ApplyUnitFacing(unit.Id, unit.Facing);
-        _active = new Presentation(
+        var skillCast = action.SkillCast ?? BattleSkillCastInfo.Create(skill, skill);
+        lifetime.Check();
+        var plan = director.PlanSkill(unit, skill, skillCast, action, result.Messages);
+        lifetime.Check();
+        if (!BattleTiming.Valid(plan))
+        {
+            InvalidPlan("skill", director);
+            plan = BattleSkillPresentationPlan.Default(skillCast);
+        }
+        if (skillCast.IsLegend && IsContinuous && !GameRoot.UserSettings.Current.ContinuousLegendEffects)
+            plan = plan with { ShowLegendOverlay = false, ScreenEffectAnimationId = null, ImpactAnimationId = null };
+        var visualPresenter = visualPresenterProvider();
+        var facing = unit.Facing;
+        var presentation = new Presentation(
             this,
+            visualPresenter,
             unit,
+            skill,
             voices,
             result.Messages,
-            AssetResolver.LoadTexture(unit.Character.Portrait),
-            action.SkillCast ?? BattleSkillCastInfo.Create(skill, skill),
-            action.ImpactedPositions);
-        var presentationTask = _active.RunAsync();
-        eventPresenter().AppendMessages(result.Messages);
-        try { await presentationTask; }
+            plan.ShowLegendOverlay ? AssetResolver.LoadTexture(unit.Character.Portrait) : null,
+            skillCast,
+            plan,
+            action);
+        _active = presentation;
+        try
+        {
+            eventPresenter().AppendMessages(result.Messages);
+            lifetime.Check();
+        }
         finally
         {
             _active = null;
         }
+
+        if (ActiveQueue is { } queue && !plan.OverlapImpactTail)
+        {
+            var participants = action.AffectedUnitIds.Concat(result.Messages.Select(m => m.UnitId));
+            var cells = action.ImpactedPositions.Append(unit.Position);
+            ScheduleAction(queue, unit, participants, cells, contact =>
+            {
+                _board.ApplyUnitFacing(unit.Id, facing);
+                return presentation.RunAsync(contact);
+            });
+            return;
+        }
+        if (_queue is not null) await lifetime.AwaitAsync(_queue.DrainAsync());
+        _board.ApplyUnitFacing(unit.Id, facing);
+        await PlayAnimationAsync(presentation.RunAsync());
     }
+
+    private Task<AnimationLibrary?>? PrepareAnimationAsync(string? id) =>
+        string.IsNullOrWhiteSpace(id) ? null : AssetResolver.PrepareSkillAnimationAsync(id, owner.GetTree());
 
     private async Task WaitAsync(double seconds)
     {
-        if (seconds > 0d)
-            await owner.ToSignal(owner.GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
-    }
-
-    private async Task ShowLegendOverlayAsync(string unitName, Texture2D? portrait, BattleSkillCastInfo skill)
-    {
-        if (legendOverlayScene.Instantiate() is not BattleLegendOverlay overlay)
-            throw new InvalidOperationException("Battle legend overlay scene root must be BattleLegendOverlay.");
-        overlayRoot.AddChild(overlay);
-        await overlay.PlayAsync(unitName, portrait, skill, Colors.Magenta);
+        lifetime.Check();
+        if (seconds == 0) return;
+        var timer = owner.GetTree().CreateTimer(seconds);
+        var elapsed = new TaskCompletionSource();
+        void Complete() => elapsed.TrySetResult();
+        timer.Timeout += Complete;
+        try { await elapsed.Task.WaitAsync(lifetime.Token); }
+        finally { if (GodotObject.IsInstanceValid(timer)) timer.Timeout -= Complete; }
+        lifetime.Check();
     }
 
     private sealed class Presentation(
         BattleSkillPresentationController controller,
+        IBattleVisualPresenter visualPresenter,
         BattleUnit actor,
+        SkillInstance skill,
         IBattleVoiceDirector voiceDirector,
         IReadOnlyList<BattleMessage> messages,
         Texture2D? portrait,
         BattleSkillCastInfo skillCast,
-        IReadOnlyList<GridPosition> impacts)
+        BattleSkillPresentationPlan plan,
+        BattleActionResult action)
     {
         private readonly List<Action> _skillNameActions = [];
         private readonly List<Action> _impactActions = [];
@@ -124,32 +290,72 @@ internal sealed class BattleSkillPresentationController(
         public void EnqueueImpact(Action action) => _impactActions.Add(action);
         public void EnqueueImpactFloat(Action action) => _impactFloatActions.Add(action);
 
-        public async Task RunAsync()
+        public async Task RunAsync(Task? contact = null)
         {
+            // Let the wind-up and projectile cover loading time. Only the built-in
+            // presenter is known to use these Godot libraries.
+            var prepare = visualPresenter.GetType() == typeof(DefaultBattleVisualPresenter);
+            var impactLibrary = prepare && action.ImpactedPositions.Count > 0
+                ? controller.PrepareAnimationAsync(plan.ImpactAnimationId) : null;
             if (SkillCast.IsLegend)
             {
+                var screenLibrary = prepare && plan.ShowLegendOverlay
+                    ? controller.PrepareAnimationAsync(plan.ScreenEffectAnimationId) : null;
+                if (screenLibrary is not null) await controller.Lifetime.AwaitAsync(screenLibrary);
                 voiceDirector.Cast(actor, SkillCast, messages);
                 var effects = GameRoot.Config.LegendEffectSfxIds;
-                if (effects.Count > 0) AudioManager.Instance.PlaySfx(effects[Random.Shared.Next(effects.Count)]);
-                if (!string.IsNullOrWhiteSpace(SkillCast.ScreenEffectAnimationId))
-                    await controller.ShowLegendOverlayAsync(actor.Character.Name, portrait, SkillCast);
+                if (effects.Count > 0)
+                    AudioManager.Instance.PlaySfx(
+                        effects[Random.Shared.Next(effects.Count)],
+                        limitConcurrency: plan.OverlapImpactTail || controller.IsContinuous);
+                if (plan.ShowLegendOverlay)
+                {
+                    var overlay = visualPresenter.PlayLegendOverlayAsync(actor, SkillCast, plan, portrait);
+                    GC.KeepAlive(screenLibrary);
+                    if (contact is null) await controller.Lifetime.AwaitAsync(overlay);
+                    else controller.TrackImpact(overlay);
+                }
             }
+            controller.Lifetime.Check();
             controller._board.PlayAttack(ActingUnitId);
-            await controller.WaitAsync(SkillNameDelay);
+            var nameDelay = Math.Max(0d, plan.SkillNameDelaySeconds);
+            await controller.WaitAsync(nameDelay);
             if (!SkillCast.IsLegend) voiceDirector.Cast(actor, SkillCast, messages);
             Flush(_skillNameActions);
-            await controller.WaitAsync(SkillImpactDelay - SkillNameDelay);
-            if (!string.IsNullOrWhiteSpace(SkillCast.AudioId)) AudioManager.Instance.PlaySfx(SkillCast.AudioId);
-            var impactTask = controller._board.PlaySkillImpactAsync(impacts, SkillCast.ImpactAnimationId);
+            if (contact is not null) await controller.Lifetime.AwaitAsync(contact);
+            var impacts = action.ImpactedPositions;
+            var cast = new BattleVisualCast(actor, SkillCast, plan, impacts, messages);
+            var travel = controller.Layers?.Play(layer => layer.ProjectileAsync(cast)) ?? Task.CompletedTask;
+            await controller.Lifetime.AwaitAsync(Task.WhenAll(travel,
+                controller.WaitAsync(Math.Max(0d, plan.SkillImpactDelaySeconds - nameDelay))));
+            if (GameRoot.Session.RuntimeServices.TryGet<IBattleStyle>(out var style) && style.Enabled)
+                impacts = style.Impacts(controller._board.PresentedUnitPositions, actor, SkillCast, action);
+            if (impactLibrary is not null) await controller.Lifetime.AwaitAsync(impactLibrary);
+            var impactTask = visualPresenter.PlaySkillImpactAsync(actor, skill, SkillCast, plan, impacts, messages);
+            GC.KeepAlive(impactLibrary);
+            var layerEffects = controller.Layers?.Play(layer => layer.ImpactAsync(cast)) ?? Task.CompletedTask;
             Flush(_impactActions);
-            await controller.WaitAsync(ImpactFloatDelay);
+            await controller.WaitAsync(Math.Max(0d, plan.ImpactFloatDelaySeconds));
             Flush(_impactFloatActions);
-            await impactTask;
+            var tail = Task.WhenAll(impactTask, layerEffects);
+            if (plan.OverlapImpactTail)
+            {
+                controller.TrackImpact(tail);
+                controller.Lifetime.Check();
+            }
+            else
+            {
+                await controller.Lifetime.AwaitAsync(tail);
+            }
         }
 
-        private static void Flush(List<Action> actions)
+        private void Flush(List<Action> actions)
         {
-            foreach (var action in actions) action();
+            foreach (var action in actions)
+            {
+                controller.Lifetime.Check();
+                action();
+            }
             actions.Clear();
         }
     }

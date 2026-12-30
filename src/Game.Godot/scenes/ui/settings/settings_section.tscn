@@ -115,6 +115,23 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 36
 text = "自动战斗"
 
+[node name="AutoContinuousCheckBox" type="CheckBox" parent="CombatCard/CombatContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+tooltip_text = "进入战斗时自动连播。按 R 关闭后，按「自动战斗」设置恢复普通自动或手动战斗。"
+theme_override_font_sizes/font_size = 36
+text = "自动连播"
+
+[node name="ContinuousLegendEffectsCheckBox" type="CheckBox" parent="CombatCard/CombatContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+tooltip_text = "连播卡顿时可关闭奥义插画、全屏动画和命中特效。保留招式名和伤害飘字，逐招播放不受影响。"
+theme_override_font_sizes/font_size = 36
+button_pressed = true
+text = "连播奥义特效"
+
 [node name="BattleSpeedUpCheckBox" type="CheckBox" parent="CombatCard/CombatContent" unique_id=256169565]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 66)

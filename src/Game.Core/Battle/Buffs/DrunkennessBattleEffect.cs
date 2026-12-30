@@ -20,10 +20,10 @@ public sealed class DrunkennessBattleEffectHandler
             throw new InvalidOperationException("Drunkenness skip chance must be between 0 and 1.");
         }
 
-        if (parameters.Rage is < 0 or > BattleUnit.MaxRage)
+        if (parameters.Rage < 0)
         {
             throw new InvalidOperationException(
-                $"Drunkenness rage must be between 0 and {BattleUnit.MaxRage}.");
+                "Drunkenness rage cannot be negative.");
         }
     }
 

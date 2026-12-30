@@ -11,7 +11,9 @@ internal sealed class BattleEventPresenter(
     IBattleVoiceDirector voices,
     BattleLogDrawer logDrawer,
     Func<BattleState?> stateProvider,
-    Func<BattleMessage, bool> schedule)
+    Func<BattleMessage, bool> schedule,
+    Action<BattleMessage>? onMessagePresented = null,
+    Func<bool>? isContinuous = null)
 {
     private const string RestSfxId = "音效.休息";
 
@@ -37,6 +39,7 @@ internal sealed class BattleEventPresenter(
             }
             else if (cue.Kind == BattleCueKind.FloatTextRequested && !string.IsNullOrWhiteSpace(cue.FloatText?.Text))
                 board.PlayFloatText(cue.UnitId, cue.FloatText.Text, cue.FloatText.Style);
+            onMessagePresented?.Invoke(message);
             return;
         }
 
@@ -45,7 +48,10 @@ internal sealed class BattleEventPresenter(
         switch (fact.Kind)
         {
             case BattleFactKind.SkillCast when fact.SkillCast is { } skill:
-                board.PlayFloatText(fact.UnitId, skill.ResolvedSkillName, ResolveSkillStyle(skill));
+                if (skill.IsLegend && isContinuous?.Invoke() == true)
+                    board.PlayLegendName(fact.UnitId, skill.ResolvedSkillName);
+                else
+                    board.PlayFloatText(fact.UnitId, skill.ResolvedSkillName, ResolveSkillStyle(skill));
                 AppendLog(skill.IsLegend
                     ? $"{unitName} 施展奥义【{skill.ResolvedSkillName}】。"
                     : $"{unitName} 施展【{skill.ResolvedSkillName}】。");
@@ -109,7 +115,7 @@ internal sealed class BattleEventPresenter(
                 PresentRest(fact, unitName);
                 break;
             case BattleFactKind.ItemUsed:
-                AudioManager.Instance.PlaySfx("音效.恢复类物品");
+                AudioManager.Instance.PlaySfx("音效.恢复类物品", limitConcurrency: isContinuous?.Invoke() == true);
                 var itemName = ResolveItemName(fact.Detail);
                 board.PlayFloatText(fact.UnitId, itemName, BattleFloatTextStyle.Normal);
                 AppendLog($"{unitName} 使用【{itemName}】。");
@@ -144,6 +150,8 @@ internal sealed class BattleEventPresenter(
                 AppendLog($"战场效果【{fact.Detail}】解除。");
                 break;
         }
+
+        onMessagePresented?.Invoke(message);
     }
 
     public void AppendLog(string text)
@@ -182,7 +190,7 @@ internal sealed class BattleEventPresenter(
             board.PlayFloatText(fact.UnitId, $"+{mp}", BattleFloatTextStyle.Mana);
             AppendLog($"{unitName}回复内力{mp}");
         }
-        if (hp > 0 || mp > 0) AudioManager.Instance.PlaySfx(RestSfxId);
+        if (hp > 0 || mp > 0) AudioManager.Instance.PlaySfx(RestSfxId, limitConcurrency: isContinuous?.Invoke() == true);
     }
 
     private static BattleFloatTextStyle ResolveSkillStyle(BattleSkillCastInfo skill) =>

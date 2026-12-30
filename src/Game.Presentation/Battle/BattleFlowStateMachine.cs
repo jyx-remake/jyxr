@@ -34,6 +34,14 @@ public sealed record BattleInteractionState(
 	InventoryEntry? SelectedItem = null,
 	GridPosition? HoveredPosition = null);
 
+// Continuous playback can temporarily take over a manual battle without changing the saved preference.
+public readonly record struct BattleAutomation(bool AutoBattle, bool Continuous = false)
+{
+	public bool IsAutomated => AutoBattle || Continuous;
+	public BattleAutomation ToggleAutoBattle() => new(!IsAutomated);
+	public BattleAutomation ToggleContinuous() => this with { Continuous = !Continuous };
+}
+
 public abstract record BattleUiIntent
 {
 	public sealed record HoverCell(GridPosition? Position) : BattleUiIntent;
@@ -46,6 +54,7 @@ public abstract record BattleUiIntent
 	public sealed record Rest : BattleUiIntent;
 	public sealed record EndAction : BattleUiIntent;
 	public sealed record ToggleAutoBattle : BattleUiIntent;
+	public sealed record ToggleContinuous : BattleUiIntent;
 	public sealed record Surrender : BattleUiIntent;
 }
 
@@ -76,7 +85,10 @@ public abstract class BattleFlowState : IBattleFlowState
 		switch (intent)
 		{
 			case BattleUiIntent.ToggleAutoBattle:
-				machine.Context.ToggleAutoBattle();
+				machine.Context.SetAutomation(machine.Context.Automation.ToggleAutoBattle());
+				break;
+			case BattleUiIntent.ToggleContinuous:
+				machine.Context.SetAutomation(machine.Context.Automation.ToggleContinuous());
 				break;
 			case BattleUiIntent.Surrender:
 				machine.Context.RequestSurrender();
@@ -95,8 +107,11 @@ public sealed class BattleFlowStateMachine
 	private IBattleFlowState? _current;
 	private long _stateVersion;
 
-	public BattleFlowStateMachine(IBattleFlowContext context)
+	private readonly CancellationToken _lifetime;
+
+	public BattleFlowStateMachine(IBattleFlowContext context, CancellationToken lifetime = default)
 	{
+		_lifetime = lifetime;
 		Context = context ?? throw new ArgumentNullException(nameof(context));
 	}
 
@@ -108,7 +123,7 @@ public sealed class BattleFlowStateMachine
 
 	public async Task StartAsync(IBattleFlowState? initialState = null)
 	{
-		await _intentGate.WaitAsync();
+		await _intentGate.WaitAsync(_lifetime);
 		try
 		{
 			await SetInitialStateAsync(initialState ?? new WaitingTimelineState());
@@ -121,14 +136,16 @@ public sealed class BattleFlowStateMachine
 
 	public Task DispatchAsync(BattleUiIntent intent)
 	{
+		if (_lifetime.IsCancellationRequested) return Task.CompletedTask;
 		ArgumentNullException.ThrowIfNull(intent);
-		return intent is BattleUiIntent.ToggleAutoBattle or BattleUiIntent.Surrender
+		return intent is BattleUiIntent.ToggleAutoBattle or BattleUiIntent.ToggleContinuous or BattleUiIntent.Surrender
 			? DispatchGlobalAsync(intent)
 			: DispatchSerializedAsync(intent, _stateVersion);
 	}
 
 	public async Task TransitionAsync(IBattleFlowState next)
 	{
+		_lifetime.ThrowIfCancellationRequested();
 		ArgumentNullException.ThrowIfNull(next);
 		var current = Current;
 		if (!current.AllowedTransitions.Contains(next.Kind))
@@ -138,6 +155,7 @@ public sealed class BattleFlowStateMachine
 		}
 
 		await current.ExitAsync(this);
+		_lifetime.ThrowIfCancellationRequested();
 		_current = next;
 		_stateVersion++;
 		await next.EnterAsync(this);
@@ -145,7 +163,7 @@ public sealed class BattleFlowStateMachine
 
 	private async Task DispatchSerializedAsync(BattleUiIntent intent, long dispatchedStateVersion)
 	{
-		await _intentGate.WaitAsync();
+		await _intentGate.WaitAsync(_lifetime);
 		try
 		{
 			if (_current is not null && dispatchedStateVersion == _stateVersion)
@@ -162,13 +180,17 @@ public sealed class BattleFlowStateMachine
 	private async Task DispatchGlobalAsync(BattleUiIntent intent)
 	{
 		var state = _current;
-		if (state is null || state.Kind == BattleFlowStateKind.BattleEnded)
+		if (state is null || state.Kind == BattleFlowStateKind.BattleEnded || Context.IsSurrenderRequested)
 		{
 			return;
 		}
 
+		var wasAutomated = Context.IsAutoBattleEnabled;
 		await state.HandleGlobalAsync(this, intent);
-		_ = ObserveResumeAfterGlobalIntentAsync();
+		if (Context.IsSurrenderRequested || (!wasAutomated && Context.IsAutoBattleEnabled))
+		{
+			_ = ObserveResumeAfterGlobalIntentAsync();
+		}
 	}
 
 	private async Task ObserveResumeAfterGlobalIntentAsync()
@@ -176,6 +198,9 @@ public sealed class BattleFlowStateMachine
 		try
 		{
 			await ResumeAfterGlobalIntentAsync();
+		}
+		catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+		{
 		}
 		catch (Exception exception)
 		{
@@ -185,7 +210,7 @@ public sealed class BattleFlowStateMachine
 
 	private async Task ResumeAfterGlobalIntentAsync()
 	{
-		await _intentGate.WaitAsync();
+		await _intentGate.WaitAsync(_lifetime);
 		try
 		{
 			if (_current is null || IsBattleEnded || IsPresentingAction)

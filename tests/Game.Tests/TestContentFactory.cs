@@ -256,7 +256,7 @@ internal static class TestContentFactory
 
     public static EquipmentDefinition CreateEquipment(
         string id,
-        EquipmentSlotType slotType = EquipmentSlotType.Weapon,
+        EquipmentSlotType? slotType = null,
         int level = 1,
         bool canDrop = true) =>
         new()
@@ -267,6 +267,6 @@ internal static class TestContentFactory
             ConsumeOnUse = false,
             Level = level,
             CanDrop = canDrop,
-            SlotType = slotType,
+            SlotType = slotType ?? EquipmentSlotType.Weapon,
         };
 }

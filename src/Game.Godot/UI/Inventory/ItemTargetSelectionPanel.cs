@@ -2,6 +2,8 @@ using Game.Application;
 using Game.Application.Formatters;
 using Game.Core.Definitions;
 using Game.Core.Model;
+using Game.Core.Model.Character;
+using Game.Core.Story;
 using Godot;
 
 namespace Game.Godot.UI;
@@ -11,11 +13,17 @@ public partial class ItemTargetSelectionPanel : JyPanel
 	[Export]
 	public PackedScene TargetCharacterBoxScene { get; set; } = null!;
 
+	private readonly TaskCompletionSource<CharacterInstance?> _partySelectionCompletion =
+		new(TaskCreationOptions.RunContinuationsAsynchronously);
+
 	private VirtualGrid _gridContainer = null!;
+	private Label _titleLabel = null!;
+	private Control _itemUseRow = null!;
 	private Label _itemLabel = null!;
 	private Label _hintLabel = null!;
 	private SpinBox _quantityInput = null!;
 	private InventoryEntry? _entry;
+	private PartyMemberSelectionRequest? _partyRequest;
 	private IDisposable? _saveLoadedSubscription;
 	private bool _isUsing;
 
@@ -23,9 +31,12 @@ public partial class ItemTargetSelectionPanel : JyPanel
 	{
 		base._Ready();
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
+		_titleLabel = GetNode<Label>("%TitleLabel");
+		_itemUseRow = GetNode<Control>("%ItemUseRow");
 		_itemLabel = GetNode<Label>("%ItemLabel");
 		_hintLabel = GetNode<Label>("%HintLabel");
 		_quantityInput = GetNode<SpinBox>("%QuantityInput");
+		ClosePanelRequested += () => _partySelectionCompletion.TrySetResult(null);
 		_saveLoadedSubscription = Game.Session.Events.Subscribe<SaveLoadedEvent>(_ => QueueFree());
 		Refresh();
 	}
@@ -35,22 +46,73 @@ public partial class ItemTargetSelectionPanel : JyPanel
 		_saveLoadedSubscription?.Dispose();
 		_saveLoadedSubscription = null;
 		base._ExitTree();
+		if (!_partySelectionCompletion.Task.IsCompleted)
+		{
+			_partySelectionCompletion.TrySetResult(null);
+		}
 	}
 
 	public void Configure(InventoryEntry entry)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
+		_partyRequest = null;
 		_entry = entry;
 		Refresh();
 	}
 
+	public void ConfigurePartySelection(PartyMemberSelectionRequest request)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+		_entry = null;
+		_partyRequest = request;
+		Refresh();
+	}
+
+	public async Task<CharacterInstance?> AwaitPartyMemberSelectionAsync(CancellationToken cancellationToken = default)
+	{
+		using var registration = cancellationToken.CanBeCanceled
+			? cancellationToken.Register(() =>
+			{
+				if (_partySelectionCompletion.TrySetCanceled(cancellationToken) && GodotObject.IsInstanceValid(this))
+				{
+					QueueFree();
+				}
+			})
+			: default;
+
+		return await _partySelectionCompletion.Task;
+	}
+
 	private void Refresh()
 	{
-		if (!IsInsideTree() || _entry is null)
+		if (!IsInsideTree())
 		{
 			return;
 		}
 
+		if (_partyRequest is not null)
+		{
+			_titleLabel.Text = _partyRequest.Title;
+			_itemUseRow.Visible = false;
+			_hintLabel.Text = _partyRequest.Hint;
+			_hintLabel.Visible = !string.IsNullOrWhiteSpace(_partyRequest.Hint);
+			_gridContainer.SetItems(_partyRequest.Candidates, CreateCharacterBox, (box, candidate, _) =>
+				box.Setup(
+					candidate.Character,
+					candidate.IsEnabled
+						? ItemUseTargetCandidate.Enabled(candidate.Character.Id)
+						: ItemUseTargetCandidate.Disabled(candidate.Character.Id, candidate.DisabledReason)));
+			return;
+		}
+
+		if (_entry is null)
+		{
+			return;
+		}
+
+		_titleLabel.Text = "选择人物";
+		_itemUseRow.Visible = true;
+		_hintLabel.Visible = true;
 		var analysis = Game.ItemUseService.Analyze(_entry);
 		_itemLabel.Text = _entry.Definition.Name;
 		_hintLabel.Text = analysis.Message;
@@ -83,6 +145,17 @@ public partial class ItemTargetSelectionPanel : JyPanel
 
 	private async void OnTargetSelected(string characterId)
 	{
+		if (_partyRequest is not null)
+		{
+			var matched = _partyRequest.Candidates.FirstOrDefault(candidate =>
+				candidate.IsEnabled && string.Equals(candidate.Character.Id, characterId, StringComparison.Ordinal));
+			if (matched is not null && _partySelectionCompletion.TrySetResult(matched.Character))
+			{
+				QueueFree();
+			}
+			return;
+		}
+
 		if (_entry is null || _isUsing)
 		{
 			return;

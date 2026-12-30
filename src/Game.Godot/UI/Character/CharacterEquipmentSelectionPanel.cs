@@ -129,11 +129,5 @@ public partial class CharacterEquipmentSelectionPanel : JyPanel
 	}
 
 	private static string FormatSlotName(EquipmentSlotType slotType) =>
-		slotType switch
-		{
-			EquipmentSlotType.Weapon => "武器",
-			EquipmentSlotType.Armor => "防具",
-			EquipmentSlotType.Accessory => "饰品",
-			_ => slotType.ToString(),
-		};
+		Game.Session.Config.FindSlot(slotType)?.Name ?? slotType.Id;
 }

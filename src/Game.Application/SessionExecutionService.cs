@@ -13,6 +13,13 @@ public sealed class SessionExecutionService(GameSession session)
     public bool CanSave => _current is null && !IsTerminal;
     public bool IsTerminal => Outcome != StoryOutcome.Completed;
 
+    internal void RequireCurrent(GameState origin, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(origin, session.State) || IsTerminal)
+            throw new OperationCanceledException("The originating game state is no longer active.", cancellationToken);
+    }
+
     public SessionExecution Begin(string reason, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -29,7 +36,7 @@ public sealed class SessionExecutionService(GameSession session)
         var checkpoint = session.SaveGameService.CaptureSave();
         if (!string.IsNullOrWhiteSpace(session.State.Location.CurrentMapId))
         {
-            PublishCheckpoint(checkpoint, $"before {reason}");
+            PublishCheckpoint(checkpoint, $"before {reason}", isEntrance: true);
         }
 
         _current = new SessionExecution(this, session.State, checkpoint, cancellationToken);
@@ -83,7 +90,11 @@ public sealed class SessionExecutionService(GameSession session)
         _current = null;
         if (IsTerminal) return;
 
-        if (completed) session.Narrative.Commit();
+        if (completed)
+        {
+            session.Extensions.Publish();
+            if (ReferenceEquals(session.State, execution.State)) session.Narrative.Commit();
+        }
 
         if (!completed && ReferenceEquals(execution.State, session.State))
         {
@@ -97,10 +108,10 @@ public sealed class SessionExecutionService(GameSession session)
         }
     }
 
-    private void PublishCheckpoint(SaveGame save, string reason)
+    private void PublishCheckpoint(SaveGame save, string reason, bool isEntrance = false)
     {
         _checkpoint = save;
-        session.Events.Publish(new AutoSaveRequestedEvent(reason, session.State, save));
+        session.Events.Publish(new AutoSaveRequestedEvent(reason, session.State, save) { IsEntrance = isEntrance });
     }
 }
 

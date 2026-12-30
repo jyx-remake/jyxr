@@ -1,3 +1,4 @@
+using Game.Presentation.Battle;
 using Godot;
 
 namespace Game.Godot.UI.Battle;
@@ -6,8 +7,8 @@ internal sealed class BattleSettingsController(
     BattleBoardView board,
     CanvasItem speedUpActive,
     CanvasItem autoBattleActive,
-    Func<bool> isAutoBattleEnabled,
-    Action<bool> setAutoBattleEnabled,
+    BaseButton continuousButton,
+    Func<BattleAutomation> getAutomation,
     Func<bool> isInsideTree,
     Action<string> appendLog)
 {
@@ -23,7 +24,6 @@ internal sealed class BattleSettingsController(
         _speedUpEnabled = settings.BattleSpeedUp;
         _speedMultiplier = Math.Clamp(settings.BattleSpeedMultiplier, MinSpeedMultiplier, MaxSpeedMultiplier);
         board.ShowBaseBoard = settings.ShowBattleBoard;
-        setAutoBattleEnabled(settings.AutoBattle);
         ApplyTimeScale();
         RefreshButtons();
     }
@@ -36,20 +36,16 @@ internal sealed class BattleSettingsController(
         appendLog(_speedUpEnabled ? "已开启战斗加速。" : "已关闭战斗加速。");
     }
 
-    public void PresentAutoBattle(bool enabled)
-    {
-        appendLog(enabled ? "已开启自动战斗。" : "已关闭自动战斗。");
-        if (isInsideTree())
-        {
-            RefreshButtons();
-        }
-    }
-
     public void RefreshButtons()
     {
         if (!isInsideTree()) return;
         speedUpActive.Visible = _speedUpEnabled;
-        autoBattleActive.Visible = isAutoBattleEnabled();
+        var automation = getAutomation();
+        autoBattleActive.Visible = automation.IsAutomated;
+        continuousButton.SelfModulate = automation.Continuous ? Colors.Red : Colors.White;
+        continuousButton.TooltipText = automation.Continuous
+            ? (automation.AutoBattle ? "恢复普通自动战斗（R）" : "恢复手动战斗（R）")
+            : "连播：多人同时交锋，奥义在战场内直接出招（R）";
     }
 
     public void RestoreTimeScale() => Engine.TimeScale = _initialTimeScale;
@@ -58,7 +54,7 @@ internal sealed class BattleSettingsController(
     {
         Game.UserSettings.Update(settings => settings with
         {
-            AutoBattle = isAutoBattleEnabled(),
+            AutoBattle = getAutomation().AutoBattle,
             BattleSpeedUp = _speedUpEnabled,
             BattleSpeedMultiplier = _speedMultiplier,
         });

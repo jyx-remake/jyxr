@@ -107,24 +107,27 @@ public sealed class SessionEvents
 
 public interface ISessionEvent;
 
-public sealed record MapChangedEvent(string MapId) : ISessionEvent;
+// Only payloads safe to share with plugins opt in. Checkpoints contain live engine state.
+public interface IModSessionEvent : ISessionEvent;
 
-public sealed record MapReturnedEvent(string MapId) : ISessionEvent;
+public sealed record MapChangedEvent(string MapId) : IModSessionEvent;
 
-public sealed record ClockChangedEvent : ISessionEvent;
+public sealed record MapReturnedEvent(string MapId) : IModSessionEvent;
 
-public sealed record CurrencyChangedEvent : ISessionEvent;
+public sealed record ClockChangedEvent : IModSessionEvent;
 
-public sealed record AdventureStateChangedEvent : ISessionEvent;
+public sealed record CurrencyChangedEvent : IModSessionEvent;
 
-public sealed record InventoryChangedEvent : ISessionEvent;
+public sealed record AdventureStateChangedEvent : IModSessionEvent;
 
-public sealed record ChestChangedEvent : ISessionEvent;
+public sealed record InventoryChangedEvent : IModSessionEvent;
+
+public sealed record ChestChangedEvent : IModSessionEvent;
 
 public sealed record ItemAcquiredEvent(
     string ItemId,
     string ItemName,
-    int Quantity) : ISessionEvent;
+    int Quantity) : IModSessionEvent;
 
 public enum ToastTone
 {
@@ -133,31 +136,34 @@ public enum ToastTone
     Error,
 }
 
-public sealed record ToastRequestedEvent(string Message, ToastTone Tone = ToastTone.Normal, string? SoundEffectId = null) : ISessionEvent;
+public sealed record ToastRequestedEvent(string Message, ToastTone Tone = ToastTone.Normal, string? SoundEffectId = null) : IModSessionEvent;
 
 public sealed record AutoSaveRequestedEvent(
     string Reason,
     Game.Core.Model.GameState State,
-    Game.Core.Persistence.SaveGame Save) : ISessionEvent;
+    Game.Core.Persistence.SaveGame Save) : ISessionEvent
+{
+    public bool IsEntrance { get; init; }
+}
 
-public sealed record PartyChangedEvent : ISessionEvent;
+public sealed record PartyChangedEvent : IModSessionEvent;
 
-public sealed record CharacterChangedEvent(string CharacterId) : ISessionEvent;
+public sealed record CharacterChangedEvent(string CharacterId) : IModSessionEvent;
 
-public sealed record CharacterLeveledUpEvent(string CharacterId, int OldLevel, int NewLevel) : ISessionEvent;
+public sealed record CharacterLeveledUpEvent(string CharacterId, int OldLevel, int NewLevel) : IModSessionEvent;
 
-public sealed record JournalChangedEvent : ISessionEvent;
+public sealed record JournalChangedEvent : IModSessionEvent;
 
-public sealed record StoryStateChangedEvent : ISessionEvent;
+public sealed record StoryStateChangedEvent : IModSessionEvent;
 
-public sealed record QuestBookChangedEvent : ISessionEvent;
+public sealed record QuestBookChangedEvent : IModSessionEvent;
 
-public sealed record SaveLoadedEvent : ISessionEvent;
+public sealed record SaveLoadedEvent : IModSessionEvent;
 
-public sealed record ExecutionAbortedEvent : ISessionEvent;
+public sealed record ExecutionAbortedEvent : IModSessionEvent;
 
-public sealed record ProfileChangedEvent : ISessionEvent;
+public sealed record ProfileChangedEvent : IModSessionEvent;
 
-public sealed record ProfileLoadedEvent : ISessionEvent;
+public sealed record ProfileLoadedEvent : IModSessionEvent;
 
-public sealed record AchievementUnlockedEvent(string AchievementId) : ISessionEvent;
+public sealed record AchievementUnlockedEvent(string AchievementId) : IModSessionEvent;

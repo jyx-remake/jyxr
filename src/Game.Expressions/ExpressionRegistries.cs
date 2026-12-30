@@ -232,6 +232,31 @@ public sealed class AsyncExpressionCallRegistryBuilder<TResult>
 
     public AsyncExpressionCallRegistryBuilder(TResult defaultResult) => _defaultResult = defaultResult;
 
+    // The final scalar's concrete type is supplied by a content definition at run time.
+    public AsyncExpressionCallRegistryBuilder<TResult> AddDynamic(
+        string name, IReadOnlyList<ExpressionParameter> parameters, Action<IReadOnlyList<ExpressionValue>> invoke)
+    {
+        ExpressionSymbol.Validate(name);
+        ArgumentNullException.ThrowIfNull(invoke);
+        if (parameters.Any(p => p.IsOptional || p.IsVariadic || p.Kind == ExpressionValueKind.List))
+            throw new ArgumentException("Dynamic calls take fixed scalar arguments.", nameof(parameters));
+        var descriptor = new ExpressionCallDescriptor(name, [], parameters.ToArray(), ExpressionTypeDescriptor.Any);
+        var entry = new AsyncExpressionCallRegistry<TResult>.Entry(descriptor, (args, cancellationToken) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (args.Count != descriptor.Parameters.Count)
+                throw new ExpressionBindingException($"{name} expects {descriptor.Parameters.Count} arguments.");
+            for (var i = 0; i < args.Count; i++)
+                if (args[i].Kind == ExpressionValueKind.List ||
+                    descriptor.Parameters[i].Kind is { } kind && args[i].Kind != kind)
+                    throw new ExpressionBindingException($"Invalid {name} argument '{descriptor.Parameters[i].Name}'.");
+            invoke(args);
+            return ValueTask.FromResult(_defaultResult);
+        });
+        RegistryLookup.AddEntry(_entries, descriptor, entry, "Async call");
+        return this;
+    }
+
     public AsyncExpressionCallRegistryBuilder<TResult> AddLibrary<TAttribute>(object library)
         where TAttribute : ExpressionSymbolAttribute
     {

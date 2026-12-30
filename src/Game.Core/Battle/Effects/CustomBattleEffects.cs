@@ -9,7 +9,17 @@ using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
 
-public abstract class CustomBattleEffectHandler<TParameters, TContext>
+public abstract class BattleEffectParameterReader<TParameters>
+{
+    public virtual TParameters? ParseParameters(JsonElement parameters)
+    {
+        if (typeof(TParameters).IsCollectible)
+            throw new InvalidOperationException("Plugin-defined effect parameter types require a plugin-local ParseParameters override.");
+        return parameters.Deserialize<TParameters>(GameJson.Default);
+    }
+}
+
+public abstract class CustomBattleEffectHandler<TParameters, TContext> : BattleEffectParameterReader<TParameters>
     where TContext : class, IBattleEffectContext
 {
     public virtual bool SupportsPreview => false;
@@ -23,7 +33,7 @@ public abstract class CustomBattleEffectHandler<TParameters, TContext>
     public abstract void Execute(TContext context, TParameters parameters);
 }
 
-public abstract class CustomAbilityBattleEffectHandler<TParameters>
+public abstract class CustomAbilityBattleEffectHandler<TParameters> : BattleEffectParameterReader<TParameters>
 {
     public virtual void Validate(TParameters parameters)
     {
@@ -65,6 +75,17 @@ public sealed class CustomBattleEffectRegistry
 
     public static CustomBattleEffectRegistry Default { get; } = CreateDefault();
 
+    private bool _sealed;
+
+    public CustomBattleEffectRegistry Fork()
+    {
+        var copy = new CustomBattleEffectRegistry();
+        foreach (var pair in _handlers) copy._handlers.Add(pair.Key, pair.Value);
+        return copy;
+    }
+
+    public void Seal() => _sealed = true;
+
     public void Register<TParameters, TContext>(
         string effectId,
         CustomBattleEffectHandler<TParameters, TContext> handler)
@@ -73,6 +94,7 @@ public sealed class CustomBattleEffectRegistry
         ArgumentException.ThrowIfNullOrWhiteSpace(effectId);
         ArgumentNullException.ThrowIfNull(handler);
 
+        if (_sealed) throw new InvalidOperationException("Battle effect registration is closed.");
         if (!_handlers.TryAdd(effectId, new CustomBattleEffectHandlerAdapter<TParameters, TContext>(handler)))
         {
             throw new InvalidOperationException($"Custom battle effect '{effectId}' is already registered.");
@@ -86,6 +108,7 @@ public sealed class CustomBattleEffectRegistry
         ArgumentException.ThrowIfNullOrWhiteSpace(effectId);
         ArgumentNullException.ThrowIfNull(handler);
 
+        if (_sealed) throw new InvalidOperationException("Battle effect registration is closed.");
         if (!_handlers.TryAdd(effectId, new CustomAbilityBattleEffectHandlerAdapter<TParameters>(handler)))
         {
             throw new InvalidOperationException($"Custom battle effect '{effectId}' is already registered.");
@@ -161,6 +184,7 @@ public sealed class CustomBattleEffectRegistry
         registry.Register("reset_skill_cooldowns", new ResetSkillCooldownsBattleEffectHandler());
         registry.Register("random_debuff", new RandomDebuffBattleEffectHandler());
         registry.Register("random_strengthen_context_buff", new RandomStrengthenContextBuffBattleEffectHandler());
+        registry.Seal();
         return registry;
     }
 
@@ -187,7 +211,7 @@ public sealed class CustomBattleEffectRegistry
             TParameters parsedParameters;
             try
             {
-                parsedParameters = parameters.Deserialize<TParameters>(GameJson.Default)
+                parsedParameters = handler.ParseParameters(parameters)
                     ?? throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters cannot be null.");
             }
             catch (JsonException exception)
@@ -219,7 +243,7 @@ public sealed class CustomBattleEffectRegistry
             TParameters parsedParameters;
             try
             {
-                parsedParameters = parameters.Deserialize<TParameters>(GameJson.Default)
+                parsedParameters = handler.ParseParameters(parameters)
                     ?? throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters cannot be null.");
             }
             catch (JsonException exception)
@@ -277,6 +301,10 @@ internal static class BattleEffectCapabilityPolicy
     {
         var contextType = typeof(TContext);
         return contextType == typeof(IBattleEffectContext) ||
+            contextType == typeof(IBattleMutationContext) && timing is
+                (HookTiming.BeforeActionStart or HookTiming.BeforeSkillCast or HookTiming.AfterSkillCast
+                 or HookTiming.OnHitConfirmed or HookTiming.OnDamageTaken or HookTiming.OnDamageDealt
+                 or HookTiming.OnDefeated or HookTiming.OnBattleStart or HookTiming.AfterRest or HookTiming.BeforeBuffRound) ||
             SupportedTimings.TryGetValue(contextType, out var supportedTiming) && supportedTiming == timing;
     }
 }

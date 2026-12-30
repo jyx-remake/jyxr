@@ -1,3 +1,4 @@
+using Game.Application.Mods;
 using Game.Core.Story;
 
 namespace Game.Application;
@@ -5,6 +6,7 @@ namespace Game.Application;
 public sealed class StoryCommandDispatcher
 {
     private readonly GameSession _session;
+    private readonly ModStoryCommandContext? _pluginContext;
     private readonly StoryExecutionContext _context;
     private readonly GameExpressionEnvironment _expressions;
     private readonly ExpressionEvaluator _evaluator = new();
@@ -25,13 +27,28 @@ public sealed class StoryCommandDispatcher
         var builder = new AsyncExpressionCallRegistryBuilder<StoryCommandResult>(StoryCommandResult.None)
             .AddLibrary<StoryCommandAttribute>(new InventoryCurrencyStoryCommands(session))
             .AddLibrary<StoryCommandAttribute>(new AdventureStoryCommands(session))
+            .AddLibrary<StoryCommandAttribute>(new ModExtensionLibrary(session))
+            .AddDynamic("field_set", [new("id", new(ExpressionValueKind.String)),
+                new("target", new(ExpressionValueKind.String)), new("value", ExpressionTypeDescriptor.Any)],
+                args => session.Extensions.Set(args[0].Text!, args[1].Text!, args[2]))
             .AddLibrary<StoryCommandAttribute>(new StoryStateCommands(session, VariableMutations))
             .AddLibrary<StoryCommandAttribute>(new CharacterGrowthStoryCommands(session))
             .AddLibrary<StoryCommandAttribute>(new PartyLearningStoryCommands(session))
             .AddLibrary<StoryCommandAttribute>(new SpecialFlowStoryCommands(session, host))
             .AddLibrary<StoryCommandAttribute>(host);
+        if (session.RuntimeServices.StoryCommandFactories.Count > 0)
+        {
+            _pluginContext = new ModStoryCommandContext(session, host, _context);
+            foreach (var factory in session.RuntimeServices.StoryCommandFactories)
+            {
+                var library = factory(_pluginContext)
+                    ?? throw new InvalidOperationException("Plugin story command factory returned null.");
+                builder.AddLibrary<StoryCommandAttribute>(library);
+            }
+        }
         if (includeDebugCommands)
         {
+            builder.AddLibrary<DebugCommandAttribute>(new ModExtensionLibrary(session));
             builder.AddLibrary<DebugCommandAttribute>(host);
         }
 
@@ -48,6 +65,7 @@ public sealed class StoryCommandDispatcher
         CancellationToken cancellationToken = default)
     {
         var state = _session.State;
+        using var scope = _pluginContext?.BeginCommand(state);
         var result = await Registry.InvokeAsync(name, args, cancellationToken);
         _session.Execution.ObserveResult(result, state);
         return result;

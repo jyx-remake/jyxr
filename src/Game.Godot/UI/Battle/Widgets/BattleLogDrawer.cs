@@ -22,6 +22,9 @@ public partial class BattleLogDrawer : Control
 	private Vector2 _openTagPosition;
 	private Vector2 _closedTagPosition;
 	private bool _isOpen;
+	private bool _dirty;
+	private int _displayedRemaining;
+	private int _removedParagraphs;
 
 	public override void _Ready()
 	{
@@ -43,7 +46,7 @@ public partial class BattleLogDrawer : Control
 		_tagButton.Pressed += Toggle;
 
 		ApplyClosedState();
-		RefreshText(followLatest: true, scrollOffset: 0d);
+		SetProcess(false);
 	}
 
 	public override void _ExitTree()
@@ -60,40 +63,34 @@ public partial class BattleLogDrawer : Control
 			return;
 		}
 
-		var isReady = IsNodeReady();
-		var scrollOffset = 0d;
-		var followLatest = true;
-		if (isReady)
-		{
-			_logLabel.GetLineCount();
-			scrollOffset = _scrollBar.Value;
-			followLatest = scrollOffset >= _scrollBar.MaxValue - _scrollBar.Page - 1d;
-		}
-
 		_logLines.Add(text.ReplaceLineEndings("\n"));
 		if (_logLines.Count > MaximumLogCount)
 		{
-			if (isReady && !followLatest)
+			// Only paragraphs in the last rendered snapshot have a pixel offset.
+			if (_displayedRemaining > 0)
 			{
-				var removedParagraphs = _logLines[0].Count(character => character == '\n') + 1;
-				scrollOffset -= _logLabel.GetParagraphOffset(removedParagraphs) - _logLabel.GetParagraphOffset(0);
+				_displayedRemaining--;
+				_removedParagraphs += _logLines[0].Count(character => character == '\n') + 1;
 			}
 			_logLines.RemoveAt(0);
 		}
 
-		if (isReady)
-		{
-			RefreshText(followLatest, scrollOffset);
-		}
+		_dirty = true;
+		if (_isOpen) SetProcess(true);
 	}
 
 	public void Clear()
 	{
 		_logLines.Clear();
-		if (IsNodeReady())
-		{
-			RefreshText(followLatest: true, scrollOffset: 0d);
-		}
+		_displayedRemaining = _removedParagraphs = 0;
+		_dirty = true;
+		if (_isOpen) SetProcess(true);
+	}
+
+	public override void _Process(double delta)
+	{
+		SetProcess(false);
+		if (_isOpen && _dirty) RefreshText();
 	}
 
 	public bool TryScroll(InputEventMouseButton button)
@@ -127,6 +124,7 @@ public partial class BattleLogDrawer : Control
 	private void Toggle()
 	{
 		_isOpen = !_isOpen;
+		if (_isOpen && _dirty) RefreshText();
 		_tagButton.Disabled = true;
 		_transition?.Kill();
 
@@ -165,8 +163,18 @@ public partial class BattleLogDrawer : Control
 		_tagButton.Disabled = false;
 	}
 
-	private void RefreshText(bool followLatest, double scrollOffset)
+	private void RefreshText()
 	{
+		var scrollOffset = _scrollBar.Value;
+		var followLatest = scrollOffset >= _scrollBar.MaxValue - _scrollBar.Page - 1d;
+		if (!followLatest && _removedParagraphs > 0)
+		{
+			scrollOffset = _displayedRemaining == 0 ? 0d :
+				scrollOffset - (_logLabel.GetParagraphOffset(_removedParagraphs) - _logLabel.GetParagraphOffset(0));
+		}
+		_displayedRemaining = _logLines.Count;
+		_removedParagraphs = 0;
+		_dirty = false;
 		_logLabel.ScrollFollowing = followLatest;
 		_logLabel.Text = string.Join('\n', _logLines);
 		// Resolve wrapping and scrollbar bounds before restoring the reading position.

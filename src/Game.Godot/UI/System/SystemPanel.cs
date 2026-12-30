@@ -50,7 +50,7 @@ public partial class SystemPanel : Control, IPanelBackHandler
 			return;
 		}
 
-		GetTree().Quit();
+		GameRuntimeBootstrap.RequestQuit(GetTree());
 	}
 
 	public override void _ExitTree()

@@ -17,7 +17,9 @@ public partial class BattleSkillView : Node2D
 		_ = PlayAsync(animationLibrary);
 	}
 
-	public async Task PlayAsync(AnimationLibrary? animationLibrary)
+	public Task PlayAsync(AnimationLibrary? animationLibrary) => PlayAsync(animationLibrary, 1);
+
+	public async Task PlayAsync(AnimationLibrary? animationLibrary, float speed)
 	{
 		if (animationLibrary is null)
 		{
@@ -38,7 +40,7 @@ public partial class BattleSkillView : Node2D
 			return;
 		}
 
-		_animationPlayer.Play(defaultAnimation);
+		_animationPlayer.Play(defaultAnimation, customSpeed: speed);
 		await ToSignal(_animationPlayer, AnimationMixer.SignalName.AnimationFinished);
 		if (GodotObject.IsInstanceValid(this))
 		{

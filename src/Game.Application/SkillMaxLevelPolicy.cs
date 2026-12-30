@@ -86,9 +86,9 @@ public sealed class SkillMaxLevelPolicy
         ArgumentOutOfRangeException.ThrowIfNegative(roundBonus);
         var absoluteMaxLevel = config.AbsoluteSkillMaxLevel;
         ArgumentOutOfRangeException.ThrowIfLessThan(absoluteMaxLevel, 1);
-        return Math.Min(
-            checked(baseMaxLevel + _profileProvider().GetSkillMaxLevelBonus(skillId) + roundBonus),
-            absoluteMaxLevel);
+        var level = config.Growth.Skill.MaxLevel(skillId, baseMaxLevel, _profileProvider().GetSkillMaxLevelBonus(skillId), roundBonus);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        return Math.Min(level, absoluteMaxLevel);
     }
 
     private static int CalculateRoundBonus(int round, int roundsPerIncrease)

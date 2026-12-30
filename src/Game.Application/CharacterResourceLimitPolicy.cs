@@ -5,12 +5,14 @@ namespace Game.Application;
 
 public sealed class CharacterResourceLimitPolicy
 {
+    private readonly ResourceGrowthRule _growth = ProgressionRules.ResourceLimit;
     private readonly Func<GameConfig> _configProvider;
     private readonly Func<int> _roundProvider;
 
     public CharacterResourceLimitPolicy(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        if (session.RuntimeServices.TryGet<ResourceGrowthRule>(out var growth)) _growth = growth;
         _configProvider = () => session.Config;
         _roundProvider = () => session.State.Adventure.Round;
     }
@@ -25,10 +27,9 @@ public sealed class CharacterResourceLimitPolicy
 
     public int GetMaxHpMp()
     {
-        var config = _configProvider();
-        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxHpMp, 1);
-        ArgumentOutOfRangeException.ThrowIfNegative(config.MaxHpMpPerRound);
-        return checked(config.MaxHpMp + (_roundProvider() - 1) * config.MaxHpMpPerRound);
+        var limit = _growth(_configProvider(), _roundProvider());
+        if (limit < 1) throw new InvalidOperationException("Resource limit must be positive.");
+        return limit;
     }
 
     public bool ClampBaseResourceStats(CharacterInstance character)

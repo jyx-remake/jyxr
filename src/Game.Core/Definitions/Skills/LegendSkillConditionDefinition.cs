@@ -7,6 +7,7 @@ namespace Game.Core.Definitions.Skills;
 [JsonDerivedType(typeof(RequiredInternalSkillLevelLegendConditionDefinition), "internal_skill")]
 [JsonDerivedType(typeof(RequiredSpecialSkillLegendConditionDefinition), "special_skill")]
 [JsonDerivedType(typeof(RequiredTalentLegendConditionDefinition), "talent")]
+[JsonDerivedType(typeof(RequiredBuffLegendConditionDefinition), "buff")]
 public abstract record LegendSkillConditionDefinition;
 
 public sealed record RequiredExternalSkillLevelLegendConditionDefinition(
@@ -22,3 +23,7 @@ public sealed record RequiredSpecialSkillLegendConditionDefinition(
 
 public sealed record RequiredTalentLegendConditionDefinition(
     string TargetId) : LegendSkillConditionDefinition;
+
+public sealed record RequiredBuffLegendConditionDefinition(
+    string TargetId,
+    int Level = 1) : LegendSkillConditionDefinition;
